@@ -28,6 +28,68 @@
         </router-link>
         <button class="btn-primary">立即体验</button>
       </nav>
+      <div class="user-actions">
+        <a-popover
+          v-if="isLoggedIn"
+          trigger="click"
+          placement="bottomRight"
+          :open="userPopoverVisible"
+          @openChange="userPopoverVisible = $event"
+        >
+          <template #content>
+            <div class="user-panel">
+              <div class="user-panel-header">
+                <a-avatar :src="loginUser.userAvatar" size="large">{{ avatarText }}</a-avatar>
+                <div class="user-meta">
+                  <div class="user-name">{{ loginUser.userName }}</div>
+                  <div class="user-role">{{ loginUser.userRole || 'AI零代码用户' }}</div>
+                </div>
+              </div>
+              <div class="user-panel-actions">
+                <a-button type="text" block @click="goProfile">个人主页</a-button>
+                <a-button type="primary" block @click="handleLogout">退出登录</a-button>
+              </div>
+            </div>
+          </template>
+
+          <span class="user-trigger">
+            <a-avatar :src="loginUser.userAvatar" size="small">{{ avatarText }}</a-avatar>
+            <span class="user-name">{{ loginUser.userName || '未登录' }}</span>
+          </span>
+        </a-popover>
+
+        <a-popover
+          v-else
+          trigger="hover"
+          placement="bottomRight"
+          :open="showLoginHintPopover"
+          @openChange="showLoginHintPopover = $event"
+        >
+          <template #content>
+            <div class="login-hint">
+              <div class="hint-title">欢迎使用 AI 零代码</div>
+              <div class="hint-desc">请先登录以体验完整功能</div>
+              <a-button type="primary" block @click="openAuthModal">登录 / 注册</a-button>
+            </div>
+          </template>
+
+          <span class="user-trigger">
+            <a-avatar :src="loginUser.userAvatar" size="small">{{ avatarText }}</a-avatar>
+            <span class="user-name">未登录</span>
+          </span>
+        </a-popover>
+
+        <a-modal
+          v-model:visible="showAuthModal"
+          title="登录 / 注册"
+          :footer="null"
+          centered
+          width="420"
+          destroyOnClose
+        >
+          <RegisterOrLogin @success="handleLoginSuccess" />
+        </a-modal>
+      </div>
       <!-- 移动端菜单按钮 -->
       <button class="menu-toggle" @click="showMobileMenu = !showMobileMenu">
         ☰
@@ -60,14 +122,68 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useRoute } from 'vue-router' // 导入路由钩子
+import { ref, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router' // 导入路由钩子
+import { useLoginUserStore } from '@/stores/loginUser'
+import { userLogout } from '@/api/userController'
+import RegisterOrLogin from '@/components/RegisterOrLogin.vue'
 
 // 响应式状态：移动端菜单显示/隐藏
 const showMobileMenu = ref(false)
 // 获取当前路由信息（兼容组合式API）
 const route = useRoute()
-</script>
+const router = useRouter()
+
+const loginUserStore = useLoginUserStore()
+
+const loginUser = computed(() => loginUserStore.loginUser)
+
+const isLoggedIn = computed(() => !!loginUser.value.userName && loginUser.value.userName !== '未登录')
+
+const showAuthModal = ref(false)
+const userPopoverVisible = ref(false)
+const showLoginHintPopover = ref(false)
+
+onMounted(() => {
+  loginUserStore.fetchLoginUser().catch(() => {
+    // ignore
+  })
+})
+
+const avatarText = computed(() => {
+  if (loginUser.value.userAvatar) return ''
+  if (loginUser.value.userName) {
+    return loginUser.value.userName.slice(0, 1).toUpperCase()
+  }
+  return 'U'
+})
+
+async function handleLogout() {
+  try {
+    const res = await userLogout()
+    if (res.data?.code === 0) {
+      loginUserStore.setLoginUser({ userName: '未登录' })
+      userPopoverVisible.value = false
+      router.push('/')
+    }
+  } catch (error) {
+    console.error('退出登录失败', error)
+  }
+}
+
+function goProfile() {
+  userPopoverVisible.value = false
+  router.push('/profile')
+}
+
+function openAuthModal() {
+  showLoginHintPopover.value = false
+  showAuthModal.value = true
+}
+
+function handleLoginSuccess() {
+  showAuthModal.value = false
+}</script>
 
 <style scoped>
 /* 基础变量 */
@@ -147,6 +263,81 @@ const route = useRoute()
   gap: 24px;
 }
 
+.user-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.user-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.user-trigger:hover {
+  background: rgba(22, 93, 255, 0.12);
+}
+
+.login-hint {
+  width: 260px;
+  padding: 16px;
+  border-radius: 16px;
+}
+
+.hint-title {
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.hint-desc {
+  font-size: 12px;
+  color: var(--gray-600);
+  margin-bottom: 12px;
+}
+
+.user-name {
+  font-size: 14px;
+  color: var(--gray-800);
+}
+
+.user-name:hover {
+  color: var(--primary);
+}
+
+.user-panel {
+  width: 260px;
+  padding: 16px;
+}
+
+.user-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.user-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.user-role {
+  font-size: 12px;
+  color: var(--gray-600);
+}
+
+.user-panel-actions a-button {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
 /* 基础链接样式 + 高亮样式 */
 .nav-link {
   color: var(--gray-800);
@@ -215,6 +406,10 @@ const route = useRoute()
 /* 响应式适配 */
 @media (max-width: 768px) {
   .navbar-nav {
+    display: none;
+  }
+  
+  .user-actions {
     display: none;
   }
   

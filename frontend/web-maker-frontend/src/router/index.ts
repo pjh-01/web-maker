@@ -1,23 +1,31 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import HomeView from '../pages/HomePage.vue'
+import HomePage from '../pages/HomePage.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    {
-      path: '/',
-      name: 'home',
-      component: HomeView,
-    },
-    {
-      path: '/about',
-      name: 'about',
-      // route level code-splitting
-      // this generates a separate chunk (About.[hash].js) for this route
-      // which is lazy-loaded when the route is visited.
-      component: () => import('../pages/AboutPage.vue'),
-    },
-  ],
+  {
+    path: '/',
+    name: '主页',
+    component: HomePage,
+  },
+  {
+    path: '/auth',
+    name: '登录/注册',
+    component: () => import('../pages/RegisterOrLoginPage.vue'),
+  },
+  {
+    path: '/profile',
+    name: '个人主页',
+    component: () => import('../pages/ProfilePage.vue'),
+  },
+  {
+    path: '/about',
+    name: '关于我们',
+    component: () => import('../pages/AboutPage.vue'),
+  },
+],
+
 })
 
 export default router
