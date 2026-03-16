@@ -50,11 +50,6 @@ public class UserController {
     private AiCodeGeneratorService aiCodeGeneratorService;
 
 
-    @PostMapping("ai")
-    public BaseResponse<HtmlCodeResult> testAI(@RequestBody String uermsg){
-        HtmlCodeResult result = aiCodeGeneratorService.generateHtmlCode(uermsg);
-        return ResultUtils.success(result);
-    }
 
 
 

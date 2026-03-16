@@ -1,6 +1,6 @@
 package com.pjh.webmaker.ai;
 
-import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.service.AiServices;
 import jakarta.annotation.Resource;
 import org.springframework.context.annotation.Bean;
@@ -30,13 +30,16 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class AiCodeGeneratorServiceFactory {
 
+
     @Resource
-    private ChatModel chatModel;
+    private StreamingChatModel streamingChatModel;
 
     @Bean
     public AiCodeGeneratorService aiCodeGeneratorService() {
 //        AiServices 是 Spring AI/LangChain4j 的工具类，核心作用是根据自定义接口 + AI 模型，自动生成接口实现类，简化 AI 能力集成
-        return AiServices.create(AiCodeGeneratorService.class, chatModel);
+        return AiServices.builder(AiCodeGeneratorService.class)
+                .streamingChatModel(streamingChatModel)
+                .build();
     }
 }
 
