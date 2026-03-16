@@ -2,6 +2,8 @@ package com.pjh.webmaker.controller;
 
 import cn.hutool.core.bean.BeanUtil;
 import com.mybatisflex.core.paginate.Page;
+import com.pjh.webmaker.ai.AiCodeGeneratorService;
+import com.pjh.webmaker.ai.HtmlCodeResult;
 import com.pjh.webmaker.annotation.AuthCheck;
 import com.pjh.webmaker.common.BaseResponse;
 import com.pjh.webmaker.common.DeleteRequest;
@@ -43,6 +45,17 @@ public class UserController {
 
     @Autowired
     private UserService userService;
+
+    @Autowired
+    private AiCodeGeneratorService aiCodeGeneratorService;
+
+
+    @PostMapping("ai")
+    public BaseResponse<HtmlCodeResult> testAI(@RequestBody String uermsg){
+        HtmlCodeResult result = aiCodeGeneratorService.generateHtmlCode(uermsg);
+        return ResultUtils.success(result);
+    }
+
 
 
     /**
