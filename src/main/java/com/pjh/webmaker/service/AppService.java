@@ -1,0 +1,46 @@
+package com.pjh.webmaker.service;
+
+import com.mybatisflex.core.query.QueryWrapper;
+import com.mybatisflex.core.service.IService;
+import com.pjh.webmaker.model.dto.app.AppQueryRequest;
+import com.pjh.webmaker.model.entity.App;
+import com.pjh.webmaker.model.entity.User;
+import com.pjh.webmaker.model.vo.AppVO;
+
+import java.util.List;
+
+/**
+ * 应用 服务层。
+ *
+ * @author <a href="https://mybatis-flex.com/">庞嘉豪</a>
+ */
+public interface AppService extends IService<App> {
+
+    /**
+     * 获取应用视图对象
+     * @param app
+     * @return
+     */
+    AppVO getAppVO(App app);
+
+    /**
+     * 获取应用视图对象列表
+     * @param appList
+     * @return
+     */
+    List<AppVO> getAppVOList(List<App> appList);
+
+    /**
+     * 校验应用是否属于当前用户
+     * @param appId
+     * @param loginUser
+     */
+    Boolean validAppAuth(Long appId, User loginUser);
+
+    /**
+     * 获取应用分页查询条件
+     * @param appQueryRequest
+     * @return
+     */
+    QueryWrapper getQueryWrapper(AppQueryRequest appQueryRequest);
+}

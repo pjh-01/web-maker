@@ -19,6 +19,7 @@ import com.pjh.webmaker.model.dto.user.UserUpdateRequest;
 import com.pjh.webmaker.model.dto.user.UserQueryRequest;
 import com.pjh.webmaker.model.vo.LoginUserVO;
 import com.pjh.webmaker.model.vo.UserVO;
+import com.pjh.webmaker.service.impl.UserServiceImpl;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
