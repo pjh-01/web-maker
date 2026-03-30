@@ -1,6 +1,8 @@
 package com.pjh.webmaker.controller;
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.pjh.webmaker.annotation.AuthCheck;
 import com.pjh.webmaker.common.BaseResponse;
@@ -11,10 +13,7 @@ import com.pjh.webmaker.constant.UserConstant;
 import com.pjh.webmaker.exception.BusinessException;
 import com.pjh.webmaker.exception.ErrorCode;
 import com.pjh.webmaker.exception.ThrowUtils;
-import com.pjh.webmaker.model.dto.app.AppAddRequest;
-import com.pjh.webmaker.model.dto.app.AppQueryRequest;
-import com.pjh.webmaker.model.dto.app.AppUpdateAdminRequest;
-import com.pjh.webmaker.model.dto.app.AppUpdateRequest;
+import com.pjh.webmaker.model.dto.app.*;
 import com.pjh.webmaker.model.entity.App;
 import com.pjh.webmaker.model.entity.User;
 import com.pjh.webmaker.model.enums.CodeGenTypeEnum;
@@ -23,10 +22,16 @@ import com.pjh.webmaker.service.AppService;
 import com.pjh.webmaker.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 应用 控制层。
@@ -42,6 +47,73 @@ public class AppController {
 
     @Autowired
     private UserService userService;
+
+    /**
+     * 前端发送用户输入和应用id过来，后端校验参数和权限后，调用appService的chatToGenCode方法，返回一个代码流给前端，前端可以边接收边展示代码生成的过程
+     * 注意：
+     * 1.要使用Get方法
+     * 2.若返回类型为Flux<String>会丢失空格，需要使用Flux<ServerSentEvent<String>>把数据封转起来避免丢失
+     * 3.produces参数指定 HTTP 响应的 Content-Type（内容类型），告诉客户端（浏览器或前端）服务器返回的数据格式是什么，以及应该如何处理这些数据。
+     * 等价于“当请求 /chat 接口时，请将响应头的 Content-Type 设置为 text/event-stream”，这样前端就知道这是一个事件流，可以逐步接收和处理数据，而不是等待整个响应完成。
+     *
+     * @param userMessage
+     * @param appId
+     * @param request
+     * @return 流式结果
+     * ——Flux 是 Project Reactor 框架（Spring WebFlux 默认使用）里的核心类，表示 0 到 N 个元素的异步序列，可以理解为管道
+     * AI 每生成一个词 / 一段代码，就会从这个管道里流出来一个 String
+     */
+    @GetMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam String userMessage,
+                                                       @RequestParam Long appId,
+                                                       HttpServletRequest request) {
+        ThrowUtils.throwIf(StrUtil.isBlank(userMessage) || appId == null || appId < 0, ErrorCode.PARAMS_ERROR, "参数无效！");
+        User loginUser = userService.getLoginUser(request);
+        // 流式生成代码（已保存）
+        Flux<String> codeFlux = appService.chatToGenCode(userMessage, appId, loginUser);
+        // 转换为serverSentEvent，保持流式输出
+        return codeFlux.map(// 为什么直接map而不用stream，因为flux本身就是流，不需要调用stream就可以直接进行流式操作
+                chunk -> {
+                    // 将结果封转为json，避免数据丢失
+                    Map<String, String> map = Map.of("d", chunk);
+                    String jsonCode = JSONUtil.toJsonStr(map);
+
+                    // 浏览器的原生 EventSource API 只认识 data:、event: 这种格式的事件流
+                    // 所以我们需要把数据封装成 ServerSentEvent 对象，并且把 chunk 放在 data 字段里，这样前端才能正确接收和处理这个事件流
+                    // 现在返回的结果格式如下：
+                    // data: {"d":"信息a"}
+                    // data: {"d":" "}（正确返回空格信息）
+                    // data: {"d":"信息b"}
+                    return ServerSentEvent.<String>builder()
+                            .data(jsonCode)
+                            .build();
+                }
+        ).concatWith(// 流式结束时发送一个特殊事件，告诉前端代码生成完成了（防止因为异常中断导致前端误以为正常结束了）
+                //concatWith 拼接两个流
+                // Flux：发射 0 到 N 个元素（适合你的代码流）
+                // Mono：发射 0 或 1 个元素（适合只发一次 “结束信号”）
+                // 就像数据库中的int和tinyint一样，当只需要几个标识区分时，用更小的tinyint
+                Mono.just(
+                        // 这是在构建一个符合 W3C SSE 标准的数据帧，event 字段指定事件类型为 "done"，data 字段为空字符串表示没有数据负载，这个事件的作用是通知前端代码生成已经完成了
+                        ServerSentEvent.<String>builder()
+                                .event("done")
+                                .data("")
+                                .build()
+
+                )
+        );
+    }
+
+
+    @PostMapping("/deploy")
+    public BaseResponse<String> deployAPP(@RequestBody AppDeployRequest appDeployRequest, HttpServletRequest request) {
+        ThrowUtils.throwIf(appDeployRequest == null, ErrorCode.PARAMS_ERROR, "请求参数错误！");
+        Long appId = appDeployRequest.getAppId();
+        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用id错误！");
+        User loginUser = userService.getLoginUser(request);
+        String sourcePath = appService.deployAPP(appId, loginUser);
+        return ResultUtils.success(sourcePath);
+    }
 
     /**
      * 创建应用

@@ -6,6 +6,7 @@ import com.pjh.webmaker.model.dto.app.AppQueryRequest;
 import com.pjh.webmaker.model.entity.App;
 import com.pjh.webmaker.model.entity.User;
 import com.pjh.webmaker.model.vo.AppVO;
+import reactor.core.publisher.Flux;
 
 import java.util.List;
 
@@ -43,4 +44,23 @@ public interface AppService extends IService<App> {
      * @return
      */
     QueryWrapper getQueryWrapper(AppQueryRequest appQueryRequest);
+
+
+    /**
+     * 与前端进行对话，生成代码
+     * @param userMessage
+     * @param appId
+     * @param loginUser
+     * @return
+     */
+    Flux<String> chatToGenCode(String userMessage, Long appId,User loginUser);
+
+
+    /**
+     * 部署应用，返回部署结果（比如访问链接）
+     * @param appId
+     * @param loginUser
+     * @return
+     */
+    String deployAPP(Long appId, User loginUser);
 }
