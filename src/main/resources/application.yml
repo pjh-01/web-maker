@@ -1,7 +1,17 @@
 spring:
   application:
     name: web-maker
-    # mysql
+  # 生成代码写入 src/main/resources/static/code_output/，运行时不在 classpath（target/classes）里；
+  # 必须增加 file: 磁盘位置，否则仅查 classpath 会得到 No static resource html_xxx 这类 404。
+  web:
+    resources:
+      static-locations:
+        - classpath:/META-INF/resources/
+        - classpath:/resources/
+        - classpath:/static/
+        - classpath:/public/
+        - file:./src/main/resources/static/
+  # mysql
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/web-maker

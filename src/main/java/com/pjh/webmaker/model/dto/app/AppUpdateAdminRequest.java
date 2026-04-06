@@ -31,6 +31,11 @@ public class AppUpdateAdminRequest implements Serializable {
      */
     private Integer priority;
 
+    /**
+     * 初始提示词
+     */
+    private String initPrompt;
+
     @Serial
     private static final long serialVersionUID = 1L;
 }

@@ -1,0 +1,25 @@
+---
+description: 修改前端源码时同步更新 FRONTEND_STRUCTURE.md 结构说明
+globs:
+  - src/**/*
+---
+
+# 前端结构文档维护（必做）
+
+当在本项目 **新增、修改、删除** 以下内容时，必须同步更新根目录 **`FRONTEND_STRUCTURE.md`**：
+
+- 路由：`src/router/index.ts`（路径、懒加载、`meta`、守卫行为）
+- 页面：`src/pages/*.vue`
+- 全局/业务组件：`src/components/*.vue`
+- 布局：`src/layouts/*.vue`
+- 状态：`src/stores/*.ts`
+- 请求与配置：`src/request.ts`、`src/config/**`、`src/api/**`
+- 工具：`src/utils/**`
+
+更新时请：
+
+1. 修正 **「路由 ↔ 页面」** 表与 **「页面依赖」** 小节。
+2. 修正 **「组件引用表」** 与 **Mermaid 图**（若关系变化大）。
+3. 在 **`FRONTEND_STRUCTURE.md` 第 10 节「变更记录」** 增加一行：日期 + 简短说明。
+
+若仅改样式/文案且不改变文件职责与依赖，可在变更记录中写「样式/文案」即可。

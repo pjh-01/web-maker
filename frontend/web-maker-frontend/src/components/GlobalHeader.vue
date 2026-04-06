@@ -26,6 +26,22 @@
         >
           关于我们
         </router-link>
+        <router-link
+          v-if="isAdmin"
+          to="/manage"
+          class="nav-link"
+          :class="{ active: $route.path === '/manage' }"
+        >
+          应用管理
+        </router-link>
+        <router-link
+          v-if="isAdmin"
+          to="/manage/chat"
+          class="nav-link"
+          :class="{ active: $route.path === '/manage/chat' }"
+        >
+          对话管理
+        </router-link>
         <button class="btn-primary">立即体验</button>
       </nav>
       <div class="user-actions">
@@ -39,7 +55,7 @@
           <template #content>
             <div class="user-panel">
               <div class="user-panel-header">
-                <a-avatar :src="loginUser.userAvatar" size="large">{{ avatarText }}</a-avatar>
+                <a-avatar :src="avatarDisplayUrl || undefined" size="large">{{ avatarText }}</a-avatar>
                 <div class="user-meta">
                   <div class="user-name">{{ loginUser.userName }}</div>
                   <div class="user-role">{{ loginUser.userRole || 'AI零代码用户' }}</div>
@@ -53,7 +69,7 @@
           </template>
 
           <span class="user-trigger">
-            <a-avatar :src="loginUser.userAvatar" size="small">{{ avatarText }}</a-avatar>
+            <a-avatar :src="avatarDisplayUrl || undefined" size="small">{{ avatarText }}</a-avatar>
             <span class="user-name">{{ loginUser.userName || '未登录' }}</span>
           </span>
         </a-popover>
@@ -74,13 +90,13 @@
           </template>
 
           <span class="user-trigger">
-            <a-avatar :src="loginUser.userAvatar" size="small">{{ avatarText }}</a-avatar>
+            <a-avatar :src="avatarDisplayUrl || undefined" size="small">{{ avatarText }}</a-avatar>
             <span class="user-name">未登录</span>
           </span>
         </a-popover>
 
         <a-modal
-          v-model:visible="showAuthModal"
+          v-model:visible="authModalVisible"
           title="登录 / 注册"
           :footer="null"
           centered
@@ -116,6 +132,24 @@
       >
         关于我们
       </router-link>
+      <router-link
+        v-if="isAdmin"
+        to="/manage"
+        class="mobile-link"
+        :class="{ active: $route.path === '/manage' }"
+        @click="showMobileMenu = false"
+      >
+        应用管理
+      </router-link>
+      <router-link
+        v-if="isAdmin"
+        to="/manage/chat"
+        class="mobile-link"
+        :class="{ active: $route.path === '/manage/chat' }"
+        @click="showMobileMenu = false"
+      >
+        对话管理
+      </router-link>
       <button class="btn-primary w-full">立即体验</button>
     </div>
   </header>
@@ -123,10 +157,13 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router' // 导入路由钩子
 import { useLoginUserStore } from '@/stores/loginUser'
+import { useAuthModalStore } from '@/stores/authModal'
 import { userLogout } from '@/api/userController'
 import RegisterOrLogin from '@/components/RegisterOrLogin.vue'
+import { resolveUserAvatarUrl } from '@/utils/userAvatarUrl'
 
 // 响应式状态：移动端菜单显示/隐藏
 const showMobileMenu = ref(false)
@@ -135,12 +172,17 @@ const route = useRoute()
 const router = useRouter()
 
 const loginUserStore = useLoginUserStore()
+const authModalStore = useAuthModalStore()
+const { visible: authModalVisible } = storeToRefs(authModalStore)
 
 const loginUser = computed(() => loginUserStore.loginUser)
 
-const isLoggedIn = computed(() => !!loginUser.value.userName && loginUser.value.userName !== '未登录')
+/** 头像相对路径（user_avatar/...）拼到 /api 下静态资源 */
+const avatarDisplayUrl = computed(() => resolveUserAvatarUrl(loginUser.value.userAvatar))
 
-const showAuthModal = ref(false)
+const isLoggedIn = computed(() => !!loginUser.value.userName && loginUser.value.userName !== '未登录')
+const isAdmin = computed(() => loginUser.value.userRole === 'admin')
+
 const userPopoverVisible = ref(false)
 const showLoginHintPopover = ref(false)
 
@@ -178,11 +220,13 @@ function goProfile() {
 
 function openAuthModal() {
   showLoginHintPopover.value = false
-  showAuthModal.value = true
+  authModalStore.open()
 }
 
 function handleLoginSuccess() {
-  showAuthModal.value = false
+  authModalStore.close()
+  // 登录成功后整页刷新，使各页面/接口重新按已登录态初始化
+  window.location.reload()
 }</script>
 
 <style scoped>

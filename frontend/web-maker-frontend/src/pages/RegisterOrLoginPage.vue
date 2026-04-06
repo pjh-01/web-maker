@@ -5,13 +5,11 @@
 </template>
 
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
 import RegisterOrLogin from '@/components/RegisterOrLogin.vue'
 
-const router = useRouter()
-
 function handleSuccess() {
-  router.push('/')
+  // 整页跳转到首页并重新加载，与弹窗登录后刷新行为一致
+  window.location.href = '/'
 }
 </script>
 

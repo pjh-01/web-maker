@@ -1,9 +1,11 @@
 import axios from 'axios'
 import { message } from 'ant-design-vue'
+import { useAuthModalStore } from '@/stores/authModal'
+import { API_BASE_URL } from '@/config/apiBase'
 
 // 创建 Axios 实例
 const myAxios = axios.create({
-  baseURL: 'http://localhost:8123/api',
+  baseURL: API_BASE_URL,
   timeout: 60000,
   withCredentials: true,// 允许携带 cookie,很重要，否则后端无法识别用户登录状态
 })
@@ -24,22 +26,25 @@ myAxios.interceptors.request.use(
 myAxios.interceptors.response.use(
   function (response) {
     const { data } = response
-    // 未登录
+    // 未登录：弹出全局登录窗口，不跳转到独立登录页（避免空白路由）
     if (data.code === 40100) {
-      // 不是获取用户信息的请求，并且用户目前不是已经在用户登录页面，则跳转到登录页面
-      if (
-        !response.request.responseURL.includes('user/get/login') &&
-        !window.location.pathname.includes('/user/login')
-      ) {
+      if (!response.request.responseURL.includes('user/get/login')) {
         message.warning('请先登录')
-        window.location.href = `/user/login?redirect=${window.location.href}`
+        useAuthModalStore().open()
       }
     }
     return response
   },
   function (error) {
-    // Any status codes that falls outside the range of 2xx cause this function to trigger
-    // Do something with response error
+    // HTTP 401 同样弹出登录窗口
+    const status = error.response?.status
+    if (status === 401) {
+      const url = String(error.config?.url || '')
+      if (!url.includes('user/get/login')) {
+        message.warning('请先登录')
+        useAuthModalStore().open()
+      }
+    }
     return Promise.reject(error)
   },
 )

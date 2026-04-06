@@ -1,26 +1,25 @@
 package com.pjh.webmaker.service.impl;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.date.DateTime;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
-import com.pjh.webmaker.ai.AiCodeGeneratorService;
 import com.pjh.webmaker.constant.AppConstant;
 import com.pjh.webmaker.core.AiCodeGeneratorFacade;
 import com.pjh.webmaker.exception.BusinessException;
 import com.pjh.webmaker.exception.ErrorCode;
 import com.pjh.webmaker.exception.ThrowUtils;
+import com.pjh.webmaker.mapper.AppMapper;
 import com.pjh.webmaker.model.dto.app.AppQueryRequest;
 import com.pjh.webmaker.model.entity.App;
-import com.pjh.webmaker.mapper.AppMapper;
 import com.pjh.webmaker.model.entity.User;
 import com.pjh.webmaker.model.enums.CodeGenTypeEnum;
 import com.pjh.webmaker.model.vo.AppVO;
 import com.pjh.webmaker.model.vo.UserVO;
 import com.pjh.webmaker.service.AppService;
+import com.pjh.webmaker.service.ChatHistoryService;
 import com.pjh.webmaker.service.UserService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,9 +35,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 应用 服务层实现。
- *
- * @author <a href="https://mybatis-flex.com/">庞嘉豪</a>
+ * 应用 服务层实现
  */
 @Service
 public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppService {
@@ -49,15 +46,16 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
     @Autowired
     private AiCodeGeneratorFacade aiCodeGeneratorFacade;
 
+    @Autowired
+    private ChatHistoryService chatHistoryService;
+
     @Override
     public AppVO getAppVO(App app) {
         if (app == null) {
             return null;
         }
         AppVO appVO = new AppVO();
-        // 这里可以添加一些脱敏或额外处理
         BeanUtils.copyProperties(app, appVO);
-        // 把创建用户的信息也加进去
         Long userId = app.getUserId();
         User user = userService.getById(userId);
         UserVO userVO = userService.getUserVO(user);
@@ -65,37 +63,22 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         return appVO;
     }
 
-
-    /**
-     * 服务分页查询
-     *
-     * @param appList
-     * @return
-     */
     @Override
     public List<AppVO> getAppVOList(List<App> appList) {
         if (CollUtil.isEmpty(appList)) {
             return new ArrayList<>();
         }
-        // appVO中还需要封装userVO，批量获取用户id
-        // 为什么用set？因为后面还有根据appList中的userId匹配对应的userVO
-        // set可以创建map，天然把userId和userVO一对一匹配，加速后续插入到appVOList中
-        // 因为我本来写的是list，发现后面还需要遍历搜索，效率低
         Set<Long> userIdList = appList.stream()
                 .map(App::getUserId)
                 .collect(Collectors.toSet());
         Map<Long, UserVO> userVOMap = userService.listByIds(userIdList).stream()
-                .map(user -> userService.getUserVO(user))
+                .map(userService::getUserVO)
                 .collect(Collectors.toMap(UserVO::getId, userVO -> userVO));
-        //把userVO对应userId插入appVOList中
-        List<AppVO> appVOList = appList.stream().map(
-                app -> {
-                    AppVO appVO = this.getAppVO(app);
-                    appVO.setUser(userVOMap.get(app.getUserId()));
-                    return appVO;
-                }
-        ).collect(Collectors.toList());
-        return appVOList;
+        return appList.stream().map(app -> {
+            AppVO appVO = this.getAppVO(app);
+            appVO.setUser(userVOMap.get(app.getUserId()));
+            return appVO;
+        }).collect(Collectors.toList());
     }
 
     @Override
@@ -105,10 +88,10 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         }
         App app = this.getById(appId);
         if (app == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "该app不存在！");
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "应用不存在");
         }
         if (!app.getUserId().equals(loginUser.getId())) {
-            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "非本人app，无权限操作！");
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "非本人应用，无权限操作");
         }
         return true;
     }
@@ -138,24 +121,40 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
     @Override
     public Flux<String> chatToGenCode(String userMessage, Long appId, User loginUser) {
-        // 1. 校验参数
         if (appId == null || appId <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "appId参数错误");
         }
         if (StrUtil.isBlank(userMessage)) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户消息不能为空");
         }
-        // 2. 校验应用是否属于当前用户(validAppAuth已包含app判空的逻辑)
         this.validAppAuth(appId, loginUser);
-        // 3. 获取应用信息
         App app = this.getById(appId);
         if (app == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "该app不存在！");
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "应用不存在");
         }
-        // 4. 调用 OpenAI 接口
+        boolean saveUserMessageResult = chatHistoryService.saveUserMessage(appId, loginUser, userMessage);
+        ThrowUtils.throwIf(!saveUserMessageResult, ErrorCode.OPERATION_ERROR, "保存用户消息失败");
         String codeGenType = app.getCodeGenType();
         CodeGenTypeEnum codeGenTypeEnum = CodeGenTypeEnum.getEnumByValue(codeGenType);
-        return aiCodeGeneratorFacade.generateAndSaveCodeStream(userMessage, codeGenTypeEnum, appId);
+        StringBuilder aiReplyBuilder = new StringBuilder();
+        return aiCodeGeneratorFacade.generateAndSaveCodeStream(userMessage, codeGenTypeEnum, appId)
+                .doOnNext(aiReplyBuilder::append)
+                .doOnComplete(() -> {
+                    String aiMessage = aiReplyBuilder.toString();
+                    if (StrUtil.isNotBlank(aiMessage)) {
+                        boolean saveAiMessageResult = chatHistoryService.saveAiMessage(appId, loginUser, aiMessage);
+                        ThrowUtils.throwIf(!saveAiMessageResult, ErrorCode.OPERATION_ERROR, "保存 AI 消息失败");
+                    }
+                })
+                .doOnError(e -> {
+                    String partialReply = aiReplyBuilder.toString();
+                    String errorMessage = "AI 回复失败：" + e.getMessage();
+                    if (StrUtil.isNotBlank(partialReply)) {
+                        errorMessage += "\n部分回复内容：\n" + partialReply;
+                    }
+                    boolean saveErrorMessageResult = chatHistoryService.saveAiErrorMessage(appId, loginUser, errorMessage);
+                    ThrowUtils.throwIf(!saveErrorMessageResult, ErrorCode.OPERATION_ERROR, "保存 AI 错误消息失败");
+                });
     }
 
     @Override
@@ -165,30 +164,36 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         String deployKey = app.getDeployKey();
         App updateAPP = new App();
         if (StrUtil.isBlank(deployKey)) {
-            deployKey = RandomUtil.randomString(6);// 6位字母+数字
+            deployKey = RandomUtil.randomString(6);
         }
-        // 构建部署文件路径(原output路径)
         String codeGenType = app.getCodeGenType();
         String sourceDirName = codeGenType + "_" + appId;
         String sourceDirPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + sourceDirName;
-        // 检查路径是否有效
         File outputFile = new File(sourceDirPath);
-        ThrowUtils.throwIf(!outputFile.exists(), ErrorCode.NOT_FOUND_ERROR, "部署文件不存在,请先生成应用！");
-        // 复制output文件到deploy目录
+        ThrowUtils.throwIf(!outputFile.exists(), ErrorCode.NOT_FOUND_ERROR, "部署文件不存在，请先生成应用");
         String deployDirPath = AppConstant.CODE_DEPLOY_ROOT_DIR + File.separator + deployKey;
         File deployFile = new File(deployDirPath);
         try {
             FileUtil.copyContent(outputFile, deployFile, true);
         } catch (Exception e) {
-            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "部署失败，文件操作异常！");
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "部署失败，文件操作异常");
         }
-        // 更新app信息
         updateAPP.setId(appId);
         updateAPP.setDeployKey(deployKey);
         updateAPP.setDeployedTime(LocalDateTime.now());
         boolean result = this.updateById(updateAPP);
-        ThrowUtils.throwIf(!result, ErrorCode.SYSTEM_ERROR, "更新APP信息失败！");
-        return AppConstant.CODE_DEPLOY_HOST + "/" + deployKey +"/";
+        ThrowUtils.throwIf(!result, ErrorCode.SYSTEM_ERROR, "更新 APP 信息失败");
+        return AppConstant.CODE_DEPLOY_HOST + "/" + deployKey + "/";
+    }
 
+    @Override
+    public boolean removeAppWithChatHistory(Long appId) {
+        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用 id 错误");
+        App app = this.getById(appId);
+        if (app == null) {
+            return false;
+        }
+        chatHistoryService.removeByAppId(appId);
+        return this.removeById(appId);
     }
 }

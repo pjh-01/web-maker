@@ -139,18 +139,25 @@ public class AppController {
     }
 
     /**
-     * 根据 id 修改自己的应用（仅名称）
+     * 根据 id 修改自己的应用（名称、封面链接、初始提示词等）
      */
     @PostMapping("/update")
     public BaseResponse<Boolean> updateApp(@RequestBody AppUpdateRequest appUpdateRequest, HttpServletRequest request) {
         ThrowUtils.throwIf(appUpdateRequest == null || appUpdateRequest.getId() == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(StrUtil.isBlank(appUpdateRequest.getAppName()), ErrorCode.PARAMS_ERROR, "应用名称不能为空");
         User loginUser = userService.getLoginUser(request);
         appService.validAppAuth(appUpdateRequest.getId(), loginUser);
-        App app = new App();
-        BeanUtil.copyProperties(appUpdateRequest, app);
-        // 设置编辑时间，区分用户手动操作与系统自己操作的区别
-        app.setEditTime(LocalDateTime.now());
-        boolean result = appService.updateById(app);
+        App existing = appService.getById(appUpdateRequest.getId());
+        ThrowUtils.throwIf(existing == null, ErrorCode.NOT_FOUND_ERROR);
+        existing.setAppName(appUpdateRequest.getAppName().trim());
+        if (appUpdateRequest.getCover() != null) {
+            existing.setCover(appUpdateRequest.getCover());
+        }
+        if (appUpdateRequest.getInitPrompt() != null) {
+            existing.setInitPrompt(appUpdateRequest.getInitPrompt());
+        }
+        existing.setEditTime(LocalDateTime.now());
+        boolean result = appService.updateById(existing);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         return ResultUtils.success(true);
     }
@@ -165,7 +172,7 @@ public class AppController {
         }
         User loginUser = userService.getLoginUser(request);
         appService.validAppAuth(deleteRequest.getId(), loginUser);
-        boolean b = appService.removeById(deleteRequest.getId());
+        boolean b = appService.removeAppWithChatHistory(deleteRequest.getId());
         return ResultUtils.success(b);
     }
 
@@ -255,7 +262,7 @@ public class AppController {
         Long id = deleteRequest.getId();
         App app = appService.getById(id);
         ThrowUtils.throwIf(app == null, ErrorCode.NOT_FOUND_ERROR);
-        boolean b = appService.removeById(id);
+        boolean b = appService.removeAppWithChatHistory(id);
         return ResultUtils.success(b);
     }
 
@@ -269,13 +276,22 @@ public class AppController {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         Long id = appUpdateAdminRequest.getId();
-        App oldApp = appService.getById(id);
-        ThrowUtils.throwIf(oldApp == null, ErrorCode.NOT_FOUND_ERROR);
-        App app = new App();
-        BeanUtil.copyProperties(appUpdateAdminRequest, app);
-        // 设置编辑时间
-        app.setEditTime(LocalDateTime.now());
-        boolean result = appService.updateById(app);
+        App existing = appService.getById(id);
+        ThrowUtils.throwIf(existing == null, ErrorCode.NOT_FOUND_ERROR);
+        if (StrUtil.isNotBlank(appUpdateAdminRequest.getAppName())) {
+            existing.setAppName(appUpdateAdminRequest.getAppName().trim());
+        }
+        if (appUpdateAdminRequest.getCover() != null) {
+            existing.setCover(appUpdateAdminRequest.getCover());
+        }
+        if (appUpdateAdminRequest.getPriority() != null) {
+            existing.setPriority(appUpdateAdminRequest.getPriority());
+        }
+        if (appUpdateAdminRequest.getInitPrompt() != null) {
+            existing.setInitPrompt(appUpdateAdminRequest.getInitPrompt());
+        }
+        existing.setEditTime(LocalDateTime.now());
+        boolean result = appService.updateById(existing);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         return ResultUtils.success(true);
     }

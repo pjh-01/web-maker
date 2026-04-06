@@ -48,6 +48,11 @@ public class AppVO implements Serializable {
     private Long userId;
 
     /**
+     * 部署标识
+     */
+    private String deployKey;
+
+    /**
      * 创建时间
      */
     private LocalDateTime createTime;

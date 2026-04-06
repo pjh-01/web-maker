@@ -1,0 +1,25 @@
+---
+alwaysApply: true
+---
+
+# 固定顶栏下主内容区与 Header 紧贴
+
+全局布局见 `src/layouts/BasicLayout.vue`：`a-layout-content` 默认带 `padding-top: calc(70px + 24px)` 与 `margin-top: 70px`，会在**固定顶栏**（`GlobalHeader`）与页面主体之间多出一段空白。
+
+## 何时使用
+
+凡需要**主内容顶边紧贴顶栏下缘**（不在顶栏与首屏内容之间再留一条空白带）的页面，必须同时做到：
+
+1. **路由**：在 `src/router/index.ts` 为该路由设置 `meta: { flushUnderHeader: true }`（可与 `requiresAuth`、`homeFullBleed` 等组合；**不要**与 `homeFullBleed` 混用同一路由，二者语义不同）。
+2. **布局**：`BasicLayout` 会根据 `flushUnderHeader` 为内容区加上 `content--flush-top`，将 **`padding-top` 置为 `0`**，仅靠 **`margin-top: 70px`** 避开固定顶栏，避免「顶栏占位 + 额外 padding-top」双倍空隙。
+3. **页面根容器样式**：该页面的**根节点**（包裹整页的 `div` 等）**禁止**用 `padding-top` 或 `margin-top` 在顶栏与页面主体之间再制造空白。若需要留白，只加在**内部区块**（如卡片 body、表单区、首个 section），或仅保留左右/下侧内边距。
+
+## 本项目已采用该约定的路由
+
+- `/app/:id`（应用对话）
+- `/profile`（个人资料编辑）
+- `/app/edit/:id`（应用信息编辑）
+
+## 不需要紧贴顶栏的页面
+
+如关于页、管理列表等保持默认 `content` 内边距即可，**不要**加 `flushUnderHeader`。

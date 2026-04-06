@@ -63,4 +63,6 @@ public interface AppService extends IService<App> {
      * @return
      */
     String deployAPP(Long appId, User loginUser);
+
+    boolean removeAppWithChatHistory(Long appId);
 }
