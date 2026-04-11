@@ -97,5 +97,14 @@ class WebMakerApplicationTests {
 
     }
 
+    @Test
+    void VueTest(){
+        Flux<String> flux = aiCodeGeneratorFacade.generateAndSaveCodeStream("生成一个时钟", CodeGenTypeEnum.VUE_PROJECT, 1L);
+        String result = flux.collectList()
+                .map(list -> String.join("", list))
+                .block();
+        System.out.println(result);
+    }
+
 
 }

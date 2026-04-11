@@ -22,6 +22,7 @@ public class CodeSaverExecutor {
         return switch (codeGenTypeEnum){
             case HTML -> htmlSaver.saveCode((HtmlCodeResult) codeResult,appId);
             case MULTI_FILE -> multiFileSaver.saveCode((MultiFileCodeResult) codeResult,appId);
+            case VUE_PROJECT -> multiFileSaver.saveCode((MultiFileCodeResult) codeResult,appId);
         };
     }
 }

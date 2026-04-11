@@ -64,7 +64,7 @@ public class AiCodeGeneratorFacade {
      * @return 流式结果
      */
     public Flux<String> generateAndSaveCodeStream(String userMessage, CodeGenTypeEnum codeGenType, Long appId) {
-        AiCodeGeneratorService AiServices = aiCodeGeneratorServiceFactory.getAiServicesByAppId(appId);
+        AiCodeGeneratorService AiServices = aiCodeGeneratorServiceFactory.getAiServicesByAppId(appId,codeGenType);
         return switch (codeGenType) {
             case HTML -> {
                 Flux<String> codeStream = AiServices.generateHtmlCodeStream(userMessage);
@@ -73,6 +73,10 @@ public class AiCodeGeneratorFacade {
             case MULTI_FILE -> {
                 Flux<String> multiFileCodeStream = AiServices.generateMultiFileCodeStream(userMessage);
                 yield processCodeStream(multiFileCodeStream, codeGenType, appId);
+            }
+            case VUE_PROJECT -> {
+                Flux<String> vueProjectCodeStream = AiServices.generateVueProjectCodeStream(appId, userMessage);
+                yield processCodeStream(vueProjectCodeStream, CodeGenTypeEnum.MULTI_FILE, appId);
             }
             default -> throw new BusinessException(ErrorCode.SYSTEM_ERROR, "不支持的类型");
         };

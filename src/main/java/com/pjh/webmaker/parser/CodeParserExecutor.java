@@ -21,6 +21,7 @@ public class CodeParserExecutor {
             // 需要使用 -> 来指定返回值
             case HTML -> htmlParser.parseCode(codeContent);
             case MULTI_FILE -> multiFileParser.parseCode(codeContent);
+            case VUE_PROJECT -> multiFileParser.parseCode(codeContent);
         };
     }
 }
