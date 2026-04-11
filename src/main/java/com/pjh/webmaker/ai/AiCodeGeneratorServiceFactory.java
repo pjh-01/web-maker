@@ -1,10 +1,18 @@
 package com.pjh.webmaker.ai;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.LoadingCache;
+import dev.langchain4j.community.store.memory.chat.redis.RedisChatMemoryStore;
+import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.service.AiServices;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.time.Duration;
 
 
 /**
@@ -28,17 +36,67 @@ import org.springframework.context.annotation.Configuration;
  * Spring 会从容器中找到之前注册的 AiCodeGeneratorService 实例，自动注入到这个变量中，因此你无需手动调用 Factory 类，直接用即可。
  */
 @Configuration
+@Slf4j
 public class AiCodeGeneratorServiceFactory {
 
 
     @Resource
     private StreamingChatModel streamingChatModel;
 
+    @Resource
+    private  RedisChatMemoryStore redisChatMemoryStore;
+
+    /**
+     * AI Service实例缓存
+     */
+    private final Cache<Long,AiCodeGeneratorService> serviceCache= Caffeine.newBuilder()
+            .maximumSize(1000)
+            .expireAfterWrite(Duration.ofHours(2))
+            .build();
+
+    /**
+     * 先拿 appId 去缓存里找
+     * 如果找到了，直接返回缓存中的 AiCodeGeneratorService
+     * 如果没找到，就调用 createAiCodeGeneratorService(appId) 创建一个
+     * 创建完后放进缓存
+     * 然后返回这个新对象
+     * @param appId
+     * @return
+     */
+    public AiCodeGeneratorService getAiServicesByAppId(long appId) {
+        return serviceCache.get(appId,this::createAiCodeGeneratorService);
+    }
+
+    /**
+     * 为了兼容原来的单例模式，仍然默认提供一个AI Service的Bean
+     * @return
+     */
     @Bean
     public AiCodeGeneratorService aiCodeGeneratorService() {
+        return createAiCodeGeneratorService(1L);
+    }
+
+    /**
+     * 根据 ID 创建 AiCodeGeneratorService 实例,单独管理模型记忆（全量记忆保存在mysql，运行时再拉到redis）
+     *
+     * 其实langchain4j已经有chatMemoryStore功能了，也是基于redis管理记忆，但这样的话随着redis的key过期，或者电脑重启，redis都将丢失记忆，
+     * 所以选择手动管理 AiCodeGeneratorService 实例的方式，全量记忆保存在mysql，运行时再拉到redis的方式来管理记忆，这样就算重启了也不会丢失记忆了
+     * @param appId
+     * @return AiCodeGeneratorService
+     */
+    public AiCodeGeneratorService createAiCodeGeneratorService(long appId) {
+        log.info("Creating new AiCodeGeneratorService instance for appId: {}", appId);
+        // 根据appId区分的独立记忆
+        MessageWindowChatMemory memory= MessageWindowChatMemory
+                .builder()
+                .id(appId)
+                .chatMemoryStore(redisChatMemoryStore)
+                .maxMessages(20)
+                .build();
 //        AiServices 是 Spring AI/LangChain4j 的工具类，核心作用是根据自定义接口 + AI 模型，自动生成接口实现类，简化 AI 能力集成
         return AiServices.builder(AiCodeGeneratorService.class)
                 .streamingChatModel(streamingChatModel)
+                .chatMemory(memory)// 每个对话记忆窗口最多保留 20 条消息
                 .build();
     }
 }

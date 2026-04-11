@@ -1,6 +1,7 @@
 package com.pjh.webmaker.core;
 
 import com.pjh.webmaker.ai.AiCodeGeneratorService;
+import com.pjh.webmaker.ai.AiCodeGeneratorServiceFactory;
 import com.pjh.webmaker.ai.HtmlCodeResult;
 import com.pjh.webmaker.ai.MultiFileCodeResult;
 import com.pjh.webmaker.exception.BusinessException;
@@ -30,7 +31,8 @@ import java.io.File;
 public class AiCodeGeneratorFacade {
 
     @Resource
-    private AiCodeGeneratorService aiCodeGeneratorService;
+    private AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory;
+
 
 
     private Flux<String> processCodeStream(Flux<String> codeStream, CodeGenTypeEnum codeGenTypeEnum, Long appId) {
@@ -62,13 +64,14 @@ public class AiCodeGeneratorFacade {
      * @return 流式结果
      */
     public Flux<String> generateAndSaveCodeStream(String userMessage, CodeGenTypeEnum codeGenType, Long appId) {
+        AiCodeGeneratorService AiServices = aiCodeGeneratorServiceFactory.getAiServicesByAppId(appId);
         return switch (codeGenType) {
             case HTML -> {
-                Flux<String> codeStream = aiCodeGeneratorService.generateHtmlCodeStream(userMessage);
+                Flux<String> codeStream = AiServices.generateHtmlCodeStream(userMessage);
                 yield processCodeStream(codeStream, codeGenType, appId);
             }
             case MULTI_FILE -> {
-                Flux<String> multiFileCodeStream = aiCodeGeneratorService.generateMultiFileCodeStream(userMessage);
+                Flux<String> multiFileCodeStream = AiServices.generateMultiFileCodeStream(userMessage);
                 yield processCodeStream(multiFileCodeStream, codeGenType, appId);
             }
             default -> throw new BusinessException(ErrorCode.SYSTEM_ERROR, "不支持的类型");

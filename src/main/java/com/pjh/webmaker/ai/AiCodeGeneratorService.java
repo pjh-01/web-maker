@@ -1,9 +1,13 @@
 package com.pjh.webmaker.ai;
 
+import dev.langchain4j.service.MemoryId;
 import dev.langchain4j.service.SystemMessage;
+import dev.langchain4j.service.UserMessage;
 import reactor.core.publisher.Flux;
 
 public interface AiCodeGeneratorService {
+
+
 
     /**
      * 生成 HTML 代码

@@ -17,6 +17,14 @@ spring:
     url: jdbc:mysql://localhost:3306/web-maker
     username: root
     password: 112629
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password:
+#      redis中的kv默认过期时间，单位秒，3600秒=1小时，0表示永不过期
+#      ttl并不是redis的官方参数，而是我们自己定义的，所以在configuration类中需要读取这个参数来设置redisTemplate的默认过期时间
+      ttl: 3600
 server:
   port: 8123
   servlet:
