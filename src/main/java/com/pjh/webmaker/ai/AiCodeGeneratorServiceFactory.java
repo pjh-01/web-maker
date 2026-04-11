@@ -3,6 +3,7 @@ package com.pjh.webmaker.ai;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
+import com.pjh.webmaker.service.ChatHistoryService;
 import dev.langchain4j.community.store.memory.chat.redis.RedisChatMemoryStore;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.chat.StreamingChatModel;
@@ -46,6 +47,9 @@ public class AiCodeGeneratorServiceFactory {
     @Resource
     private  RedisChatMemoryStore redisChatMemoryStore;
 
+    @Resource
+    private ChatHistoryService chatHistoryService;
+
     /**
      * AI Service实例缓存
      */
@@ -63,7 +67,7 @@ public class AiCodeGeneratorServiceFactory {
      * @param appId
      * @return
      */
-    public AiCodeGeneratorService getAiServicesByAppId(long appId) {
+    public AiCodeGeneratorService getAiServicesByAppId(Long appId) {
         return serviceCache.get(appId,this::createAiCodeGeneratorService);
     }
 
@@ -84,7 +88,7 @@ public class AiCodeGeneratorServiceFactory {
      * @param appId
      * @return AiCodeGeneratorService
      */
-    public AiCodeGeneratorService createAiCodeGeneratorService(long appId) {
+    public AiCodeGeneratorService createAiCodeGeneratorService(Long appId) {
         log.info("Creating new AiCodeGeneratorService instance for appId: {}", appId);
         // 根据appId区分的独立记忆
         MessageWindowChatMemory memory= MessageWindowChatMemory
@@ -93,7 +97,10 @@ public class AiCodeGeneratorServiceFactory {
                 .chatMemoryStore(redisChatMemoryStore)
                 .maxMessages(20)
                 .build();
-//        AiServices 是 Spring AI/LangChain4j 的工具类，核心作用是根据自定义接口 + AI 模型，自动生成接口实现类，简化 AI 能力集成
+        // 初始化时从mysql加载记忆到redis，作为上下文
+
+        chatHistoryService.loadChatHistoryToMemory(appId, memory, 20);
+        // AiServices 是 Spring AI/LangChain4j 的工具类，核心作用是根据自定义接口 + AI 模型，自动生成接口实现类，简化 AI 能力集成
         return AiServices.builder(AiCodeGeneratorService.class)
                 .streamingChatModel(streamingChatModel)
                 .chatMemory(memory)// 每个对话记忆窗口最多保留 20 条消息

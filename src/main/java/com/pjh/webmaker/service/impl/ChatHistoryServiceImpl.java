@@ -21,6 +21,11 @@ import com.pjh.webmaker.model.vo.ChatHistoryVO;
 import com.pjh.webmaker.model.vo.UserVO;
 import com.pjh.webmaker.service.ChatHistoryService;
 import com.pjh.webmaker.service.UserService;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.memory.chat.MessageWindowChatMemory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -36,6 +41,7 @@ import java.util.stream.Collectors;
  * 对话历史 服务层实现
  */
 @Service
+@Slf4j
 public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatHistory> implements ChatHistoryService {
 
     private static final int DEFAULT_CHAT_PAGE_SIZE = 10;
@@ -45,6 +51,73 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
 
     @Autowired
     private UserService userService;
+
+
+    /**
+     * 因为要 “取最新的 N 条历史”，必须先倒序查，再反转回来；
+     * 如果直接正序查，拿到的会是 “最早的 N 条”，而不是 “最新的 N 条”。
+     * 比如：
+     * 1（老）→ 2 → 3 → 4 → 5（最新）
+     * 场景 A：直接按时间正序查询 + limit (3)
+     * .orderBy(createTime, true) // 正序
+     * .limit(3)
+     * 查到的是：1 → 2 → 3（最早的 3 条）
+     * 这不是我们想要的！我们要的是最近的聊天，不是最早的。
+     * @param appId
+     * @param chatMemory
+     * @param maxCount
+     * @return
+     */
+    @Override
+    public boolean loadChatHistoryToMemory(Long appId, MessageWindowChatMemory chatMemory, int maxCount) {
+        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "appId 参数错误");
+        ThrowUtils.throwIf(chatMemory == null, ErrorCode.PARAMS_ERROR, "chatMemory 不能为空");
+        if (maxCount <= 0) {
+            return true;
+        }
+        try{
+            QueryWrapper queryWrapper = QueryWrapper.create()
+                    .eq("appId", appId)
+                    .orderBy("createTime", false)
+                    .orderBy("id", false)
+                    .limit(maxCount + 1);
+            List<ChatHistory> chatHistoryList = this.list(queryWrapper);
+            if (CollUtil.isEmpty(chatHistoryList) || chatHistoryList.size() <= 1) {
+                return true;
+            }
+
+            // 查询结果是倒序的，第一条是最新消息；初始化记忆时排除它，避免和当前 prompt 重复。
+            chatHistoryList = new ArrayList<>(chatHistoryList.subList(1, chatHistoryList.size()));
+            chatHistoryList.sort(Comparator.comparing(ChatHistory::getCreateTime).thenComparing(ChatHistory::getId));
+
+            chatMemory.clear();
+            for (ChatHistory chatHistory : chatHistoryList) {
+                ChatMessage chatMessage = toChatMessage(chatHistory);
+                if (chatMessage != null) {
+                    chatMemory.add(chatMessage);
+                }
+            }
+            log.info("成功加载历史对话到记忆中，appId:{}，加载数量:{}", appId, chatHistoryList.size());
+            return true;
+        } catch (Exception e) {
+            log.info("加载历史对话失败，appId:{}，error:{}", appId,e.getMessage());
+            return false;
+        }
+    }
+
+    private ChatMessage toChatMessage(ChatHistory chatHistory) {
+        if (chatHistory == null || StrUtil.isBlank(chatHistory.getMessage())) {
+            return null;
+        }
+        MessageTypeEnum messageTypeEnum = MessageTypeEnum.getEnumByValue(chatHistory.getMessageType());
+        if (messageTypeEnum == null) {
+            return null;
+        }
+        return switch (messageTypeEnum) {
+            case USER -> UserMessage.from(chatHistory.getMessage());
+            case AI, AI_ERROR -> AiMessage.from(chatHistory.getMessage());
+        };
+    }
 
     @Override
     public boolean saveUserMessage(Long appId, User loginUser, String message) {
@@ -62,7 +135,7 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
     }
 
     @Override
-    public Boolean validChatHistoryReadAuth(Long appId, User loginUser) {
+    public boolean validChatHistoryReadAuth(Long appId, User loginUser) {
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "appId 参数错误");
         ThrowUtils.throwIf(loginUser == null || loginUser.getId() == null, ErrorCode.NOT_LOGIN_ERROR);
         App app = appMapper.selectOneById(appId);
@@ -234,4 +307,6 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
         chatHistory.setMessageType(messageTypeEnum.getValue());
         return this.save(chatHistory);
     }
+
+
 }

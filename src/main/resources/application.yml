@@ -25,10 +25,23 @@ spring:
 #      redis中的kv默认过期时间，单位秒，3600秒=1小时，0表示永不过期
 #      ttl并不是redis的官方参数，而是我们自己定义的，所以在configuration类中需要读取这个参数来设置redisTemplate的默认过期时间
       ttl: 3600
+  #Spring Session 不再把 session 存在当前应用服务器内存里，而是存到 Redis。
+  #服务重启后，session 不会立刻丢
+  #多台服务器部署时，可以共享同一份 session
+  #更适合分布式登录状态管理
+  session:
+    redis:
+      store-type: redis
+      # 30天后过期
+      timeout: 2592000
 server:
   port: 8123
   servlet:
     context-path: /api
+    #控制浏览器的cookie过期时间，单位秒，2592000秒=30天，与session.redis.timeout保持一致，确保浏览器cookie和服务器session同步过期
+    session:
+      cookie:
+        max-age: 2592000 # 30天，单位秒
 # springdoc-openapi
 springdoc:
   group-configs:

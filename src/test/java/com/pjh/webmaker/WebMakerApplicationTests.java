@@ -66,7 +66,7 @@ class WebMakerApplicationTests {
 
     @Test
     void memoryTest() {
-        AiCodeGeneratorService services1 = aiCodeGeneratorServiceFactory.getAiServicesByAppId(1);
+        AiCodeGeneratorService services1 = aiCodeGeneratorServiceFactory.getAiServicesByAppId(1L);
         Flux<String> flux = services1.generateHtmlCodeStream("生成记事本，代码不超过10行");
         String result = flux.collectList()
                 .map(list -> String.join("", list))
@@ -79,7 +79,7 @@ class WebMakerApplicationTests {
                 .block();
 
         System.out.println(result1);
-        AiCodeGeneratorService services2 = aiCodeGeneratorServiceFactory.getAiServicesByAppId(2);
+        AiCodeGeneratorService services2 = aiCodeGeneratorServiceFactory.getAiServicesByAppId(2L);
         Flux<String> flux2 = services2.generateHtmlCodeStream("生成时钟，代码不超过10行");
         String result2 = flux2.collectList()
                 .map(list -> String.join("", list))
