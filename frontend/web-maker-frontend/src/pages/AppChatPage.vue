@@ -121,7 +121,10 @@ const previewUrl = computed(() => {
   if (previewPreparing.value) return ''
   if (!previewUnlockedByHistory.value && !previewUnlockedByStream.value) return ''
   const codeGenType = appInfo.value?.codeGenType?.trim() || 'html'
-  const base = `${API_BASE_URL}/code_output/${codeGenType}_${appId}/index.html`
+  const dir = `${codeGenType}_${appId}`
+  // vue_project：构建产物在 dist 下，静态预览需访问 dist/index.html
+  const indexPath = codeGenType === 'vue_project' ? 'dist/index.html' : 'index.html'
+  const base = `${API_BASE_URL}/code_output/${dir}/${indexPath}`
   return `${base}?_t=${previewRefreshKey.value}`
 })
 
@@ -444,7 +447,7 @@ const handleDeploy = async () => {
 
 .main-content {
   display: grid;
-  grid-template-columns: 2fr 3fr;
+  grid-template-columns: 1fr 3fr;
   flex: 1;
   min-height: 0;
   overflow: hidden;

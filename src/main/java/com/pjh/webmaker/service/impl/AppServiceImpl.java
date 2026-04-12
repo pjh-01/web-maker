@@ -30,10 +30,7 @@ import reactor.core.publisher.Flux;
 
 import java.io.File;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
 /**
@@ -163,6 +160,12 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         String deployDirPath = AppConstant.CODE_DEPLOY_ROOT_DIR + File.separator + deployKey;
         File deployFile = new File(deployDirPath);
         try {
+            // 如果是vue项目，只需要移动dist目录即可
+            if (StrUtil.equals(codeGenType, CodeGenTypeEnum.VUE_PROJECT.getValue())) {
+                File distFile = new File(sourceDirPath, "dist");
+                ThrowUtils.throwIf(!distFile.exists(), ErrorCode.NOT_FOUND_ERROR, "dist目录不存在！");
+                outputFile = distFile;
+            }
             FileUtil.copyContent(outputFile, deployFile, true);
         } catch (Exception e) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "部署失败，文件操作异常");

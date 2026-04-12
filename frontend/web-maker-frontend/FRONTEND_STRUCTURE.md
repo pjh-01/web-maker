@@ -59,7 +59,7 @@
 - **状态**：`useLoginUserStore`（与 `appInfo.userId` 比较，仅本人可对话；`userRole === 'admin'` 时 Popover 内可操作修改/删除）；`canLoadChatHistory`（本人或管理员）用于拉取历史
 - **工具/配置**：`routeParamAsString`、`API_BASE_URL`
 - **API**：`getAppVoById`、`deployApp`、`deleteApp` / `deleteAppAdmin`（非本人管理员删应用时）
-- **职责**：玻璃拟态顶栏（加粗标题、副标题、部署）、标题旁 Popover；主内容区 **2fr / 3fr**；左侧 `AppChatPanel`（游标历史 + SSE）；右侧预览：历史消息 **≥2 条** 时直接展示 `code_output` 页面，否则在流式生成结束并等待写入后再展示
+- **职责**：玻璃拟态顶栏（加粗标题、副标题、部署）、标题旁 Popover；主内容区 **1fr / 3fr**（左对话、右预览）；左侧 `AppChatPanel`（游标历史 + SSE）；右侧预览：历史消息 **≥2 条** 时直接展示 `code_output` 页面，否则在流式生成结束并等待写入后再展示；`codeGenType === vue_project` 时预览 URL 为 `code_output/{type}_{id}/dist/index.html`，其余为 `.../index.html`
 
 ### `ChatManagePage.vue`（`/manage/chat`）
 - **API**：`listChatHistoryVoByPageAdmin`（`chatHistoryController`）
@@ -201,3 +201,5 @@ flowchart TB
 | 2026-04-06 | 对话页：游标历史 `listChatHistoryVoByCursor`、自动首条仅用 `initPrompt`（无 URL `first`）、预览≥2 条历史；新增管理员「对话管理」`/manage/chat` |
 | 2026-04-06 | API 请求中的 Long 主键统一为字符串类型；移除对路由/接口 id 的 `Number()` 转换 |
 | 2026-04-04 | 个人资料编辑、应用编辑：`flushUnderHeader` + 页面根无顶 padding，与顶栏紧贴；新增 `.cursor/rules/layout-flush-header.mdc` 约定 |
+| 2026-04-04 | 对话页：`codeGenType` 为 `vue_project` 时右侧预览指向 `code_output/.../dist/index.html` |
+| 2026-04-04 | 对话页主区左右列宽改为 `1fr / 3fr` |

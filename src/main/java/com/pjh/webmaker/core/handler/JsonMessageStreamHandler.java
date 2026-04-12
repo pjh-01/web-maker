@@ -5,6 +5,8 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.pjh.webmaker.ai.model.message.*;
+import com.pjh.webmaker.constant.AppConstant;
+import com.pjh.webmaker.core.builder.VueProjectBuilder;
 import com.pjh.webmaker.exception.ErrorCode;
 import com.pjh.webmaker.exception.ThrowUtils;
 import com.pjh.webmaker.model.entity.User;
@@ -28,14 +30,18 @@ public class JsonMessageStreamHandler {
     @Resource
     private ChatHistoryService chatHistoryService;
 
+    @Resource
+    private VueProjectBuilder vueProjectBuilder;
+
 
     /**
      * SimpleTextStreamHandler往前端返回的是原始文本，不需要额外操作
      * 但JsonMessageStreamHandler需要把Json处理一遍，拼接出有用的信息给前端看，需要额外操作
      * 即，被拼接进chatHistoryBuilder里的是后端mysql记忆！
-     *    被map操作return回去的才是前端看到的内容！
-     *
+     * 被map操作return回去的才是前端看到的内容！
+     * <p>
      * 两者相同的部分是保存记忆到mysql中
+     *
      * @param originalFlux
      * @param appId
      * @param loginUser
@@ -59,6 +65,8 @@ public class JsonMessageStreamHandler {
                         boolean saveAiMessageResult = chatHistoryService.saveAiMessage(appId, loginUser, aiMessage);
                         ThrowUtils.throwIf(!saveAiMessageResult, ErrorCode.OPERATION_ERROR, "保存 AI 消息失败");
                     }
+                    // 异步构建vue项目
+                    vueProjectBuilder.buildVueProjectAsync(AppConstant.CODE_OUTPUT_ROOT_DIR + "/vue_project_" + appId);
                 })
                 .doOnError(e -> {
                     String partialReply = chatHistoryBuilder.toString();
