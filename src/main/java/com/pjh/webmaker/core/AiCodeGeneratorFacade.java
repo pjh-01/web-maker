@@ -1,9 +1,13 @@
 package com.pjh.webmaker.core;
 
+import cn.hutool.json.JSONUtil;
 import com.pjh.webmaker.ai.AiCodeGeneratorService;
 import com.pjh.webmaker.ai.AiCodeGeneratorServiceFactory;
 import com.pjh.webmaker.ai.HtmlCodeResult;
 import com.pjh.webmaker.ai.MultiFileCodeResult;
+import com.pjh.webmaker.ai.model.message.AiResponseMessage;
+import com.pjh.webmaker.ai.model.message.ToolExecutedMessage;
+import com.pjh.webmaker.ai.model.message.ToolRequestMessage;
 import com.pjh.webmaker.exception.BusinessException;
 import com.pjh.webmaker.exception.ErrorCode;
 import com.pjh.webmaker.model.entity.App;
@@ -12,6 +16,7 @@ import com.pjh.webmaker.parser.CodeParser;
 import com.pjh.webmaker.parser.CodeParserExecutor;
 import com.pjh.webmaker.saver.CodeSaverExecutor;
 import com.pjh.webmaker.service.AppService;
+import dev.langchain4j.service.TokenStream;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,7 +37,6 @@ public class AiCodeGeneratorFacade {
 
     @Resource
     private AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory;
-
 
 
     private Flux<String> processCodeStream(Flux<String> codeStream, CodeGenTypeEnum codeGenTypeEnum, Long appId) {
@@ -56,6 +60,47 @@ public class AiCodeGeneratorFacade {
 
     }
 
+    /** 适配器函数
+     * 由于Vue_project返回 LangChain4j 的 TokenStream 事件流，为了兼容以前的代码，需要转换成 Reactor 的 Flux<String>，并且把不同阶段的事件封装成 JSON 字符串往外推
+     * Flux<String>里的每一个 String，不是普通文本片段，而是：一条 JSON 格式的消息。
+     * 例如某次 sink.next(...) 推出去的内容，可能像这样：{"type":"AI_RESPONSE","data":"你好"}
+     *
+     * sink.next(x)：往流里推一条数据
+     * sink.complete()：告诉下游“流结束了”
+     * sink.error(e)：告诉下游“流异常结束了”
+     *
+     * 所以这段代码本质是：
+     *
+     * 监听 tokenStream 的各类回调，然后转发给 sink。
+     *
+     * @param tokenStream
+     * @return
+     */
+    private Flux<String> processTokenStream(TokenStream tokenStream) {
+        return Flux.create(sink -> {
+            tokenStream.onPartialResponse(partialResponse -> {
+                        AiResponseMessage aiResponseMessage = new AiResponseMessage(partialResponse);
+                        sink.next(JSONUtil.toJsonStr(aiResponseMessage));
+                    })
+                    .onPartialToolExecutionRequest((index,toolExecutionRequest) -> {
+                        ToolRequestMessage toolRequestMessage = new ToolRequestMessage(toolExecutionRequest);
+                        sink.next(JSONUtil.toJsonStr(toolRequestMessage));
+                    })
+                    .onToolExecuted(toolExecution -> {
+                        ToolExecutedMessage toolExecutedMessage = new ToolExecutedMessage(toolExecution);
+                        sink.next(JSONUtil.toJsonStr(toolExecutedMessage));
+                    })
+                    .onCompleteResponse(chatResponse -> {
+                        sink.complete(); // 当整个模型流式输出彻底结束时，通知 Flux 也结束。
+                    })
+                    .onError(error -> {
+                        error.printStackTrace();
+                        sink.error(error);
+                    })
+                    .start(); // 这是最后一步，真正启动整个 TokenStream。前面的一切都只是“注册监听器”。
+        });
+    }
+
     /**
      * 对Controller暴露的接口，接收用户输入和代码生成类型，返回一个代码流，同时在流处理完成后进行代码解析和保存
      *
@@ -64,7 +109,7 @@ public class AiCodeGeneratorFacade {
      * @return 流式结果
      */
     public Flux<String> generateAndSaveCodeStream(String userMessage, CodeGenTypeEnum codeGenType, Long appId) {
-        AiCodeGeneratorService AiServices = aiCodeGeneratorServiceFactory.getAiServicesByAppId(appId,codeGenType);
+        AiCodeGeneratorService AiServices = aiCodeGeneratorServiceFactory.getAiServicesByAppId(appId, codeGenType);
         return switch (codeGenType) {
             case HTML -> {
                 Flux<String> codeStream = AiServices.generateHtmlCodeStream(userMessage);
@@ -75,8 +120,8 @@ public class AiCodeGeneratorFacade {
                 yield processCodeStream(multiFileCodeStream, codeGenType, appId);
             }
             case VUE_PROJECT -> {
-                Flux<String> vueProjectCodeStream = AiServices.generateVueProjectCodeStream(appId, userMessage);
-                yield processCodeStream(vueProjectCodeStream, CodeGenTypeEnum.MULTI_FILE, appId);
+                TokenStream vueProjectCodeStream = AiServices.generateVueProjectCodeStream(appId, userMessage);
+                yield processTokenStream(vueProjectCodeStream);
             }
             default -> throw new BusinessException(ErrorCode.SYSTEM_ERROR, "不支持的类型");
         };

@@ -8,6 +8,7 @@ import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.pjh.webmaker.constant.AppConstant;
 import com.pjh.webmaker.core.AiCodeGeneratorFacade;
+import com.pjh.webmaker.core.handler.StreamHandlerExecutor;
 import com.pjh.webmaker.exception.BusinessException;
 import com.pjh.webmaker.exception.ErrorCode;
 import com.pjh.webmaker.exception.ThrowUtils;
@@ -21,6 +22,7 @@ import com.pjh.webmaker.model.vo.UserVO;
 import com.pjh.webmaker.service.AppService;
 import com.pjh.webmaker.service.ChatHistoryService;
 import com.pjh.webmaker.service.UserService;
+import jakarta.annotation.Resource;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -48,6 +50,9 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
     @Autowired
     private ChatHistoryService chatHistoryService;
+
+    @Resource
+    private StreamHandlerExecutor streamHandlerExecutor;
 
     @Override
     public AppVO getAppVO(App app) {
@@ -136,25 +141,9 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         ThrowUtils.throwIf(!saveUserMessageResult, ErrorCode.OPERATION_ERROR, "保存用户消息失败");
         String codeGenType = app.getCodeGenType();
         CodeGenTypeEnum codeGenTypeEnum = CodeGenTypeEnum.getEnumByValue(codeGenType);
-        StringBuilder aiReplyBuilder = new StringBuilder();
-        return aiCodeGeneratorFacade.generateAndSaveCodeStream(userMessage, codeGenTypeEnum, appId)
-                .doOnNext(aiReplyBuilder::append)
-                .doOnComplete(() -> {
-                    String aiMessage = aiReplyBuilder.toString();
-                    if (StrUtil.isNotBlank(aiMessage)) {
-                        boolean saveAiMessageResult = chatHistoryService.saveAiMessage(appId, loginUser, aiMessage);
-                        ThrowUtils.throwIf(!saveAiMessageResult, ErrorCode.OPERATION_ERROR, "保存 AI 消息失败");
-                    }
-                })
-                .doOnError(e -> {
-                    String partialReply = aiReplyBuilder.toString();
-                    String errorMessage = "AI 回复失败：" + e.getMessage();
-                    if (StrUtil.isNotBlank(partialReply)) {
-                        errorMessage += "\n部分回复内容：\n" + partialReply;
-                    }
-                    boolean saveErrorMessageResult = chatHistoryService.saveAiErrorMessage(appId, loginUser, errorMessage);
-                    ThrowUtils.throwIf(!saveErrorMessageResult, ErrorCode.OPERATION_ERROR, "保存 AI 错误消息失败");
-                });
+        Flux<String> originalFlux = aiCodeGeneratorFacade.generateAndSaveCodeStream(userMessage, codeGenTypeEnum, appId);
+        assert codeGenTypeEnum != null;
+        return streamHandlerExecutor.execute(originalFlux, appId, loginUser, codeGenTypeEnum);
     }
 
     @Override

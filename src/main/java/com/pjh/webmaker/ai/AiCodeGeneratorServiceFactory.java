@@ -54,6 +54,8 @@ public class AiCodeGeneratorServiceFactory {
     // 2.没找到同名 Bean
     // 3.再按类型找 StreamingChatModel
     // 4.当时容器里 只有一个 StreamingChatModel 类型 Bean,所以它就把那个唯一候选者注入进来了
+    //------------------------------------------------------------------------------------------
+    // 由于src/main/java引入了dev.langchain4j，openAiStreamingChatModel会有多个定义，devtool会不知道注入哪个导致springboot启动失败（即使两个类同名）
     @Resource
     private StreamingChatModel openAiStreamingChatModel;
 
@@ -129,19 +131,19 @@ public class AiCodeGeneratorServiceFactory {
                 .builder()
                 .id(appId)
                 .chatMemoryStore(redisChatMemoryStore)
-                .maxMessages(20)
+                .maxMessages(200) // 不调大一点的话，在vue_project模式下会重复生成已有的文件，本质是AI忘记了之前的对话了，所以调大到200条，基本上就不会忘了
                 .build();
         // 初始化时从mysql加载记忆到redis，作为上下文
-        chatHistoryService.loadChatHistoryToMemory(appId, memory, 20);
+        chatHistoryService.loadChatHistoryToMemory(appId, memory, 200);
         // AiServices 是 Spring AI/LangChain4j 的工具类，核心作用是根据自定义接口 + AI 模型，自动生成接口实现类，简化 AI 能力集成
         return switch (codeGenTypeEnum) {
             case HTML, MULTI_FILE -> AiServices.builder(AiCodeGeneratorService.class)
                     .streamingChatModel(openAiStreamingChatModel)
-                    .chatMemory(memory)// 每个对话记忆窗口最多保留 20 条消息,接口不指定memoryId，使用chatMemory方法即可
+                    .chatMemory(memory)// 每个对话记忆窗口最多保留 xx 条消息,接口不指定memoryId，使用chatMemory方法即可
                     .build();
             case VUE_PROJECT -> AiServices.builder(AiCodeGeneratorService.class)
                     .streamingChatModel(reasoningStreamingChatModel)
-                    .chatMemoryProvider(memoryId -> memory) // 每个对话记忆窗口最多保留 20 条消息，接口使用memoryId注解，工厂类就必须要提供memoryProvider了，否则会报错：No MemoryProvider found for memoryId: 1，所以这里使用chatMemory方法提供记忆
+                    .chatMemoryProvider(memoryId -> memory) // 每个对话记忆窗口最多保留 xx 条消息，接口使用memoryId注解，工厂类就必须要提供memoryProvider了，否则会报错：No MemoryProvider found for memoryId: 1，所以这里使用chatMemory方法提供记忆
                     .tools(new FileWriteTool()) //赋予LLM工具调用能力
                     // hallucinatedToolNameStrategy全名“幻觉工具名称策略”，配置了找不到工具的情况，可以告诉LLM找不到工具，让框架帮忙解决LLM的幻觉
                     .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
