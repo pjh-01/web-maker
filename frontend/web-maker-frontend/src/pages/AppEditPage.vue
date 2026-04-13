@@ -34,6 +34,7 @@ const codeGenLabel = computed(() => {
   const map: Record<string, string> = {
     html: '原生 HTML 模式',
     multi_file: '原生多文件模式',
+    vue_project: 'Vue 工程模式',
   }
   return map[v] || v || '—'
 })

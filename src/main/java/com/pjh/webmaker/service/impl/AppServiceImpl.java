@@ -1,11 +1,13 @@
 package com.pjh.webmaker.service.impl;
 
+import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
+import com.pjh.webmaker.ai.AiCodeGenTypeRoutingService;
 import com.pjh.webmaker.constant.AppConstant;
 import com.pjh.webmaker.core.AiCodeGeneratorFacade;
 import com.pjh.webmaker.core.handler.StreamHandlerExecutor;
@@ -13,6 +15,7 @@ import com.pjh.webmaker.exception.BusinessException;
 import com.pjh.webmaker.exception.ErrorCode;
 import com.pjh.webmaker.exception.ThrowUtils;
 import com.pjh.webmaker.mapper.AppMapper;
+import com.pjh.webmaker.model.dto.app.AppAddRequest;
 import com.pjh.webmaker.model.dto.app.AppQueryRequest;
 import com.pjh.webmaker.model.entity.App;
 import com.pjh.webmaker.model.entity.User;
@@ -53,6 +56,28 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
     @Resource
     private StreamHandlerExecutor streamHandlerExecutor;
+
+    @Resource
+    private AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService;
+
+    @Override
+    public Long createApp(AppAddRequest appAddRequest,User loginUser) {
+        ThrowUtils.throwIf(appAddRequest == null, ErrorCode.PARAMS_ERROR);
+        // 参数校验
+        String initPrompt = appAddRequest.getInitPrompt();
+        ThrowUtils.throwIf(initPrompt == null, ErrorCode.PARAMS_ERROR, "初始化prompt不能为空！");
+        App app = new App();
+        BeanUtil.copyProperties(appAddRequest, app);
+        // 默认应用名称为初始化 prompt 的前 10 个字符
+        app.setAppName(initPrompt.substring(0, Math.min(10, initPrompt.length())));
+        app.setUserId(loginUser.getId());
+        // 让大模型根据需求的复杂度生成合适的CodeGenTypeEnum类型
+        CodeGenTypeEnum codeGenTypeEnum = aiCodeGenTypeRoutingService.selectCodeGenTypeEnum(initPrompt);
+        app.setCodeGenType(codeGenTypeEnum.getValue());
+        boolean result = this.save(app);
+        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        return app.getId();
+    }
 
     @Override
     public AppVO getAppVO(App app) {

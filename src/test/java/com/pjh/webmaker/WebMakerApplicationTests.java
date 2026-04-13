@@ -1,15 +1,12 @@
 package com.pjh.webmaker;
 
-import com.pjh.webmaker.ai.AiCodeGeneratorService;
-import com.pjh.webmaker.ai.AiCodeGeneratorServiceFactory;
-import com.pjh.webmaker.ai.HtmlCodeResult;
-import com.pjh.webmaker.ai.MultiFileCodeResult;
+import com.pjh.webmaker.ai.*;
 
 import com.pjh.webmaker.core.AiCodeGeneratorFacade;
 import com.pjh.webmaker.model.enums.CodeGenTypeEnum;
 import com.pjh.webmaker.util.WebScreenshotUtils;
-import dev.langchain4j.service.MemoryId;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,6 +16,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+@Slf4j
 @SpringBootTest
 class WebMakerApplicationTests {
 
@@ -31,6 +29,9 @@ class WebMakerApplicationTests {
 
     @Resource
     private AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory;
+
+    @Resource
+    private AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService;
 
 
     @Test
@@ -110,6 +111,19 @@ class WebMakerApplicationTests {
     @Test
     void ScreenshotTest(){
         WebScreenshotUtils.saveWebPageScreenshot("https://www.bilibili.com/");
+    }
+
+    @Test
+    public void testRouteCodeGenType() {
+        String userPrompt = "做一个简单的个人介绍页面";
+        CodeGenTypeEnum result = aiCodeGenTypeRoutingService.selectCodeGenTypeEnum(userPrompt);
+        log.info("用户需求: {} -> {}", userPrompt, result.getValue());
+        userPrompt = "做一个公司官网，需要首页、关于我们、联系我们三个页面";
+        result = aiCodeGenTypeRoutingService.selectCodeGenTypeEnum(userPrompt);
+        log.info("用户需求: {} -> {}", userPrompt, result.getValue());
+        userPrompt = "做一个电商管理系统，包含用户管理、商品管理、订单管理，需要路由和状态管理";
+        result = aiCodeGenTypeRoutingService.selectCodeGenTypeEnum(userPrompt);
+        log.info("用户需求: {} -> {}", userPrompt, result.getValue());
     }
 
 

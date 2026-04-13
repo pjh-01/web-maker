@@ -54,6 +54,17 @@ const isAdmin = computed(() => loginUserStore.loginUser.userRole === 'admin')
 /** 创建者头像：后端返回 user_avatar/... 相对路径 */
 const creatorAvatarUrl = computed(() => resolveUserAvatarUrl(appInfo.value?.user?.userAvatar))
 
+/** 生成类型展示（与后端 CodeGenTypeEnum、应用编辑页一致） */
+const codeGenLabel = computed(() => {
+  const v = appInfo.value?.codeGenType?.trim() || ''
+  const map: Record<string, string> = {
+    html: '原生 HTML 模式',
+    multi_file: '原生多文件模式',
+    vue_project: 'Vue 工程模式',
+  }
+  return map[v] || v || '—'
+})
+
 /** 与后端一致：所有者或管理员可拉取对话历史 */
 const canLoadChatHistory = computed(() => canChat.value || isAdmin.value)
 
@@ -249,6 +260,7 @@ async function handleDownloadSource() {
           <div class="eyebrow">应用会话</div>
           <div class="title-row">
             <h1 class="app-title">{{ appInfo?.appName || '加载中…' }}</h1>
+            <span v-if="appInfo" class="code-gen-badge" :title="appInfo.codeGenType || ''">{{ codeGenLabel }}</span>
             <a-popover
               :open="infoPopoverOpen"
               trigger="click"
@@ -270,6 +282,10 @@ async function handleDownloadSource() {
                         </a-avatar>
                         <span class="creator-name">{{ appInfo?.user?.userName || '未知用户' }}</span>
                       </div>
+                    </div>
+                    <div class="codegen-row">
+                      <span class="field-label">生成类型</span>
+                      <span class="codegen-value">{{ codeGenLabel }}</span>
                     </div>
                     <div class="time-row">
                       <span class="field-label">创建时间</span>
@@ -448,6 +464,23 @@ async function handleDownloadSource() {
   color: var(--chat-ink);
   font-family: 'Noto Sans SC', 'Plus Jakarta Sans', sans-serif;
   max-width: min(100%, 52ch);
+}
+
+.code-gen-badge {
+  flex-shrink: 0;
+  align-self: center;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(13, 148, 136, 0.12);
+  color: #0f766e;
+  border: 1px solid rgba(13, 148, 136, 0.25);
+  max-width: min(200px, 40vw);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .info-trigger {
@@ -707,6 +740,18 @@ async function handleDownloadSource() {
   font-size: 12px;
   color: #94a3b8;
   margin-bottom: 6px;
+}
+
+.codegen-row {
+  margin-bottom: 16px;
+}
+
+.codegen-value {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: #334155;
+  line-height: 1.45;
 }
 
 .creator-block {

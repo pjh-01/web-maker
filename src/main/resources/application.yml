@@ -56,6 +56,14 @@ knife4j:
 # AI
 langchain4j:
   open-ai:
+    chat-model:
+      base-url: https://api.deepseek.com
+      api-key: sk-41b31dcb33cf4456be4421825f5d0cbc
+      model-name: deepseek-chat
+      log-requests: true
+      log-responses: true
+      timeout: 120s
+      max-retries: 0
     streaming-chat-model:
 #      deepseek的配置，但是很奇怪，一携带长点的system prompt就超时，用不了
       base-url: https://api.deepseek.com

@@ -2,6 +2,7 @@ package com.pjh.webmaker.service;
 
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.service.IService;
+import com.pjh.webmaker.model.dto.app.AppAddRequest;
 import com.pjh.webmaker.model.dto.app.AppQueryRequest;
 import com.pjh.webmaker.model.entity.App;
 import com.pjh.webmaker.model.entity.User;
@@ -16,6 +17,13 @@ import java.util.List;
  * @author <a href="https://mybatis-flex.com/">庞嘉豪</a>
  */
 public interface AppService extends IService<App> {
+
+    /**
+     * 创建应用
+     * @param appAddRequest
+     * @return
+     */
+    Long createApp(AppAddRequest appAddRequest,User loginUser);
 
     /**
      * 获取应用视图对象
