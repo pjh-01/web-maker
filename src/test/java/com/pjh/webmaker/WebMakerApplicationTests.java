@@ -7,6 +7,7 @@ import com.pjh.webmaker.ai.MultiFileCodeResult;
 
 import com.pjh.webmaker.core.AiCodeGeneratorFacade;
 import com.pjh.webmaker.model.enums.CodeGenTypeEnum;
+import com.pjh.webmaker.util.WebScreenshotUtils;
 import dev.langchain4j.service.MemoryId;
 import jakarta.annotation.Resource;
 import org.junit.jupiter.api.Assertions;
@@ -104,6 +105,11 @@ class WebMakerApplicationTests {
                 .map(list -> String.join("", list))
                 .block();
         System.out.println(result);
+    }
+
+    @Test
+    void ScreenshotTest(){
+        WebScreenshotUtils.saveWebPageScreenshot("https://www.bilibili.com/");
     }
 
 

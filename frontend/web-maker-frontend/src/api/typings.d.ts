@@ -155,6 +155,10 @@ declare namespace API {
     id?: number
   }
 
+  type downloadAppSourceCodeParams = {
+    appId: number
+  }
+
   type getAppVOByIdAdminParams = {
     id: number
   }

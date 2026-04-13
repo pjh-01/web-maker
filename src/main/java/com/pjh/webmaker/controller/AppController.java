@@ -19,8 +19,11 @@ import com.pjh.webmaker.model.entity.User;
 import com.pjh.webmaker.model.enums.CodeGenTypeEnum;
 import com.pjh.webmaker.model.vo.AppVO;
 import com.pjh.webmaker.service.AppService;
+import com.pjh.webmaker.service.ProjectDownloadService;
 import com.pjh.webmaker.service.UserService;
+import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
@@ -28,6 +31,7 @@ import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.io.File;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -47,6 +51,9 @@ public class AppController {
 
     @Autowired
     private UserService userService;
+
+    @Resource
+    private ProjectDownloadService downloadService;
 
     /**
      * 前端发送用户输入和应用id过来，后端校验参数和权限后，调用appService的chatToGenCode方法，返回一个代码流给前端，前端可以边接收边展示代码生成的过程
@@ -132,7 +139,7 @@ public class AppController {
         app.setAppName(initPrompt.substring(0, Math.min(10, initPrompt.length())));
         app.setUserId(loginUser.getId());
         // 默认代码生成类型为 HTML
-        app.setCodeGenType(CodeGenTypeEnum.HTML.getValue());
+        app.setCodeGenType(CodeGenTypeEnum.VUE_PROJECT.getValue());
         boolean result = appService.save(app);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         return ResultUtils.success(app.getId());
@@ -246,6 +253,23 @@ public class AppController {
         List<AppVO> appVOList = appService.getAppVOList(appPage.getRecords());
         appVOPage.setRecords(appVOList);
         return ResultUtils.success(appVOPage);
+    }
+
+
+    @GetMapping("/download/{appId}")
+    public void downloadAppSourceCode(@PathVariable Long appId, HttpServletRequest request, HttpServletResponse response) {
+        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用id错误！");
+        User loginUser = userService.getLoginUser(request);
+        // 只有应用创建者可以下载代码
+        appService.validAppAuth(appId, loginUser);
+        App app = appService.getById(appId);
+        String codeGenType = app.getCodeGenType();
+        String projectPath = AppConstant.CODE_OUTPUT_ROOT_DIR + "/" + codeGenType + "_" + appId;
+        File projectFileDir = new File(projectPath);
+        ThrowUtils.throwIf(!projectFileDir.exists() || !projectFileDir.isDirectory(), ErrorCode.NOT_FOUND_ERROR, "代码目录不存在！");
+        // 只使用appid作为下载文件名字，避免出现中文
+        String downloadFileName = String.valueOf(appId);
+        downloadService.downloadProjectAsZip(projectPath, downloadFileName, response);
     }
 
     //-------------------------------管理员操作start---------------------------------------------

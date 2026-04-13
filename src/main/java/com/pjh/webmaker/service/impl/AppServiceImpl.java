@@ -22,7 +22,9 @@ import com.pjh.webmaker.model.vo.UserVO;
 import com.pjh.webmaker.service.AppService;
 import com.pjh.webmaker.service.ChatHistoryService;
 import com.pjh.webmaker.service.UserService;
+import com.pjh.webmaker.util.WebScreenshotUtils;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -36,6 +38,7 @@ import java.util.stream.Collectors;
 /**
  * 应用 服务层实现
  */
+@Slf4j
 @Service
 public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppService {
 
@@ -147,11 +150,12 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
     public String deployAPP(Long appId, User loginUser) {
         this.validAppAuth(appId, loginUser);
         App app = this.getById(appId);
-        String deployKey = app.getDeployKey();
-        App updateAPP = new App();
-        if (StrUtil.isBlank(deployKey)) {
-            deployKey = RandomUtil.randomString(6);
-        }
+        String rawDeployKey = app.getDeployKey();
+        // 新线程只能访问final或effectively final的变量，所以deployKey必须是final的。
+        // 虽然app对象的deployKey字段是可以修改的，但它不是一个变量，不能被线程访问，所以需要把它赋值给一个新的final变量。
+        final String deployKey = StrUtil.isBlank(rawDeployKey)
+                ? RandomUtil.randomString(6)
+                : rawDeployKey;
         String codeGenType = app.getCodeGenType();
         String sourceDirName = codeGenType + "_" + appId;
         String sourceDirPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + sourceDirName;
@@ -170,11 +174,25 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         } catch (Exception e) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "部署失败，文件操作异常");
         }
-        updateAPP.setId(appId);
-        updateAPP.setDeployKey(deployKey);
-        updateAPP.setDeployedTime(LocalDateTime.now());
-        boolean result = this.updateById(updateAPP);
-        ThrowUtils.throwIf(!result, ErrorCode.SYSTEM_ERROR, "更新 APP 信息失败");
+
+        // 匿名线程异步执行截图，更新app操作。因为截图比较耗时
+        Thread.startVirtualThread(() -> {
+            try {
+                String imagePath = WebScreenshotUtils.saveWebPageScreenshot("http://localhost/"+deployKey);
+                App updateApp = new App();
+                updateApp.setId(appId);
+                updateApp.setDeployKey(deployKey);
+                updateApp.setCover(imagePath);
+                updateApp.setDeployedTime(LocalDateTime.now());
+                boolean result = this.updateById(updateApp);
+                if (!result) {
+                    // 一定要用日志管理，不能抛出异常。因为即使线程抛出异常，也不会让外面的主线程失败，等于没用
+                    log.error("更新 APP 信息失败, appId={}", appId);
+                }
+            } catch (Exception e) {
+                log.error("异步更新 APP 信息失败, appId={}", appId, e);
+            }
+        });
         return AppConstant.CODE_DEPLOY_HOST + "/" + deployKey + "/";
     }
 

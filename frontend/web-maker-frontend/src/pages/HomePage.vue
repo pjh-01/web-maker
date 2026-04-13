@@ -26,13 +26,14 @@ import FeaturedAppList from '@/components/FeaturedAppList.vue'
   /* 整体与 layout content 顶边留出呼吸间距 */
   padding-top: 100px;
   box-sizing: border-box;
-  /* 轻微渐变背景，与 BasicLayout 主页浅灰底衔接 */
+  /* 蓝 → 靛 → 紫，横向（左→右） */
   background: linear-gradient(
-    168deg,
-    #f8fafc 0%,
-    #f1f5f9 32%,
-    #eef2ff 58%,
-    #f4f4f5 100%
+    to right,
+    #e0f0ff 0%,
+    #dbeafe 22%,
+    #d8e0fe 48%,
+    #e4dcfd 74%,
+    #efe8ff 100%
   );
 }
 

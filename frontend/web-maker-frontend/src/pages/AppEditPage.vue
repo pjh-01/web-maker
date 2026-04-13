@@ -7,6 +7,7 @@ import { message as antdMessage } from 'ant-design-vue'
 import type { Rule } from 'ant-design-vue/es/form'
 import { routeParamAsString } from '@/utils/routeParams'
 import { hasValidDeployKey } from '@/config/deploy'
+import { resolveAppCoverUrl } from '@/utils/userAvatarUrl'
 
 const route = useRoute()
 const router = useRouter()
@@ -42,17 +43,8 @@ const deployKeyDisplay = computed(() => {
   return ''
 })
 
-const coverPreviewUrl = computed(() => {
-  const u = formState.cover?.trim()
-  if (!u) return ''
-  try {
-    const parsed = new URL(u)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return ''
-    return u
-  } catch {
-    return ''
-  }
-})
+/** 封面：http(s) 外链；或子路径如 `0a646b2a/07450_compressed.jpg`（前端拼 `screen_shot/`） */
+const coverPreviewUrl = computed(() => resolveAppCoverUrl(formState.cover))
 
 const rules: Record<string, Rule[]> = {
   appName: [{ required: true, message: '请输入应用名称', trigger: 'blur' }],
@@ -168,12 +160,12 @@ watch(
 
           <a-form-item label="应用封面">
             <template #extra>
-              <span class="field-extra">暂仅支持填写图片链接（URL），将用于卡片展示</span>
+              <span class="field-extra">填写子路径（如 0a646b2a/07450_compressed.jpg）或图片 URL；展示时会请求 screen_shot/ 下静态文件</span>
             </template>
             <a-input
               v-model:value="formState.cover"
               size="large"
-              placeholder="https://example.com/cover.png"
+              placeholder="如 0a646b2a/07450_compressed.jpg 或 https://..."
             />
             <div v-if="coverPreviewUrl && !coverImgBroken" class="cover-preview">
               <img :src="coverPreviewUrl" alt="封面预览" @error="coverImgBroken = true" />

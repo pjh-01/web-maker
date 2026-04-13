@@ -2,8 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message as antdMessage } from 'ant-design-vue'
-import { DownOutlined } from '@ant-design/icons-vue'
-import { getAppVoById, deployApp, deleteApp, deleteAppAdmin } from '@/api/appController'
+import { DownOutlined, DownloadOutlined } from '@ant-design/icons-vue'
+import { getAppVoById, deployApp, deleteApp, deleteAppAdmin, downloadAppSourceCode } from '@/api/appController'
 import AppChatPanel from '@/components/AppChatPanel.vue'
 import AppWebPreview from '@/components/AppWebPreview.vue'
 import { routeParamAsString } from '@/utils/routeParams'
@@ -19,6 +19,7 @@ const appId = routeParamAsString(route.params.id)
 const appInfo = ref<API.AppVO>()
 const deployUrl = ref<string>('')
 const deploying = ref(false)
+const downloading = ref(false)
 /** 历史消息≥2 条时可展示右侧站点预览 */
 const previewUnlockedByHistory = ref(false)
 /** 流式生成完成后解锁预览 */
@@ -178,6 +179,66 @@ const handleDeploy = async () => {
     deploying.value = false
   }
 }
+
+/** 从 Content-Disposition 解析文件名 */
+function filenameFromContentDisposition(header?: string): string | null {
+  if (!header) return null
+  const m =
+    /filename\*=UTF-8''([^;\s]+)|filename\*=([^']+)'[^']*'([^;\s]+)|filename="([^"]+)"|filename=([^;\s]+)/i.exec(
+      header,
+    )
+  if (!m) return null
+  const raw = m[1] || m[3] || m[4] || m[5]
+  if (!raw) return null
+  try {
+    return decodeURIComponent(raw.replace(/\+/g, ' '))
+  } catch {
+    return raw
+  }
+}
+
+/** 下载应用源码 zip（GET 二进制） */
+async function handleDownloadSource() {
+  if (!appId) return
+  downloading.value = true
+  try {
+    const res = await downloadAppSourceCode(
+      { appId: appId as unknown as number },
+      { responseType: 'blob' },
+    )
+    const blob = res.data as Blob
+    if (blob.type.includes('application/json')) {
+      const text = await blob.text()
+      try {
+        const j = JSON.parse(text) as { code?: number; message?: string }
+        if (j.code !== undefined && j.code !== 0) {
+          antdMessage.error(j.message || '下载失败')
+          return
+        }
+      } catch {
+        antdMessage.error('下载失败')
+        return
+      }
+    }
+    const cd = res.headers['content-disposition'] as string | undefined
+    const name = filenameFromContentDisposition(cd) || `app-${appId}-source.zip`
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    a.rel = 'noopener'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+    antdMessage.success('已开始下载')
+  } catch (e) {
+    console.error(e)
+    antdMessage.error('下载失败')
+  } finally {
+    downloading.value = false
+  }
+}
 </script>
 
 <template>
@@ -235,6 +296,18 @@ const handleDeploy = async () => {
           <p class="header-sub">实时对话与生成预览 · 左侧输入，右侧查看页面效果</p>
         </div>
         <div class="header-actions">
+          <a-button
+            size="large"
+            class="btn-download"
+            :loading="downloading"
+            :disabled="!appId"
+            @click="handleDownloadSource"
+          >
+            <template #icon>
+              <DownloadOutlined />
+            </template>
+            下载源码
+          </a-button>
           <a-button type="primary" size="large" class="btn-deploy" :loading="deploying" @click="handleDeploy">
             部署
           </a-button>
@@ -427,8 +500,27 @@ const handleDeploy = async () => {
 }
 
 .header-actions {
+  display: flex;
+  align-items: center;
   flex-shrink: 0;
+  gap: 12px;
   padding-bottom: 2px;
+}
+
+.btn-download {
+  min-width: 120px;
+  height: 40px;
+  font-weight: 600;
+  border-radius: 12px !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  color: var(--chat-ink) !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+.btn-download:hover {
+  border-color: rgba(13, 148, 136, 0.35) !important;
+  color: var(--chat-accent) !important;
 }
 
 .btn-deploy {

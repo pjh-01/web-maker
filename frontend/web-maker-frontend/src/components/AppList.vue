@@ -5,7 +5,7 @@ import { deleteApp, listAppVoByPage } from '@/api/appController'
 import { useRouter } from 'vue-router'
 import { hasValidDeployKey, openDeploySite } from '@/config/deploy'
 import { useLoginUserStore } from '@/stores/loginUser'
-import { resolveUserAvatarUrl } from '@/utils/userAvatarUrl'
+import { resolveAppCoverUrl, resolveUserAvatarUrl } from '@/utils/userAvatarUrl'
 
 const router = useRouter()
 const loginUserStore = useLoginUserStore()
@@ -92,7 +92,12 @@ const handleDelete = (id?: string | number) => {
           <a-card hoverable class="app-card" :body-style="{ padding: 0 }">
             <template #cover>
               <div class="cover-wrap">
-                <img v-if="item.cover" :src="item.cover" class="cover-img" alt="" />
+                <img
+                  v-if="item.cover"
+                  :src="resolveAppCoverUrl(item.cover)"
+                  class="cover-img"
+                  alt=""
+                />
                 <div v-else class="cover-placeholder">暂无封面</div>
                 <div class="cover-overlay" @click.stop>
                   <a-button type="primary" size="small" class="overlay-btn" @click.stop="goChat(item.id)">
