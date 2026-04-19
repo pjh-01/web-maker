@@ -57,9 +57,9 @@
 ### `AppChatPage.vue`（`/app/:id`）
 - **子组件**：`AppChatPanel`、`AppWebPreview`
 - **状态**：`useLoginUserStore`（与 `appInfo.userId` 比较，仅本人可对话；`userRole === 'admin'` 时 Popover 内可操作修改/删除）；`canLoadChatHistory`（本人或管理员）用于拉取历史
-- **工具/配置**：`routeParamAsString`、`API_BASE_URL`
+- **工具/配置**：`routeParamAsString`、`API_BASE_URL`、`buildPreviewIframeUrl`（开发环境经 Vite `/__wm_code_output` 同源代理）、`previewVisualEditor`（iframe 内注入选区 + `postMessage`）
 - **API**：`getAppVoById`、`deployApp`、`deleteApp` / `deleteAppAdmin`（非本人管理员删应用时）、`downloadAppSourceCode`（`responseType: blob`，zip 下载）
-- **职责**：玻璃拟态顶栏（标题右侧 **生成类型** 徽标、**下载源码** + 部署）、标题旁 Popover（应用基础信息含 **生成类型**）；主内容区 **1fr / 3fr**（左对话、右预览）；左侧 `AppChatPanel`（游标历史 + SSE）；右侧预览：历史消息 **≥2 条** 时直接展示 `code_output` 页面，否则在流式生成结束并等待写入后再展示；`codeGenType === vue_project` 时预览 URL 为 `code_output/{type}_{id}/dist/index.html`，其余为 `.../index.html`
+- **职责**：玻璃拟态顶栏（标题右侧 **生成类型** 徽标、**可视化编辑**（60px 图标）+ **下载源码** + 部署）、标题旁 Popover；主内容区 **1fr / 3fr**；左侧 `AppChatPanel` 支持 **预览选区**（`a-alert` + 发送时拼入提示词，发送后清空并退出编辑）；右侧 `AppWebPreview`：**编辑模式**下 iframe 内悬浮描边、点选后 `postMessage` 回主站；预览 URL 见 `previewIframeUrl.ts`（dev 同源 / prod 直连 API）
 
 ### `ChatManagePage.vue`（`/manage/chat`）
 - **API**：`listChatHistoryVoByPageAdmin`（`chatHistoryController`）
@@ -98,8 +98,8 @@
 | `AppList` | `HomePage` | `listAppVoByPage`、`deleteApp`、`config/deploy`；`cover` 经 `resolveAppCoverUrl`（子路径前拼 `screen_shot/`）；封面悬停浮层「查看对话 / 查看作品」，底部仅「编辑 / 删除」 |
 | `FeaturedAppList` | `HomePage` | `listFeaturedAppVoByPage`、`config/deploy`；`cover` 同上；封面悬停浮层操作，无底部 actions |
 | `RegisterOrLogin` | `GlobalHeader`（弹窗）、`RegisterOrLoginPage` | `userLogin`、`userRegister`、`useLoginUserStore` |
-| `AppChatPanel` | `AppChatPage` | `POST /chatHistory/list/page/vo`（`listChatHistoryVoByCursor`）、`ChatMarkdown`、SSE；父级 **`appInfo` 就绪后再挂载**，首屏拉取最近 10 条（时间升序）；首屏可推断「总条数≥2」时不自动 `/app/chat`，否则用 `initPrompt` 自动首条；上滑触顶加载更早；`canSend`、回车发送 / Shift+Enter 换行 |
-| `AppWebPreview` | `AppChatPage` | iframe 展示预览 URL |
+| `AppChatPanel` | `AppChatPage` | `POST /chatHistory/list/page/vo`（`listChatHistoryVoByCursor`）、`ChatMarkdown`、SSE；可选 `previewSelection`；首屏逻辑同上；发送时可将选区拼入 SSE 文案 |
+| `AppWebPreview` | `AppChatPage` | iframe + `editMode`；`previewVisualEditor` 同源注入；`window.postMessage` 回传选中元素 |
 | `ChatMarkdown` | `AppChatPanel` | `markdownRender.ts`、highlight.js 样式 |
 | `About` | `AboutPage` | 本地展示内容 |
 | `TheWelcome.vue` | **当前无引用** | 若未使用可考虑删除或接入首页 |
@@ -123,6 +123,7 @@
 | `request.ts` | Axios 实例、`baseURL` 引用 `config/apiBase.ts`、401 弹窗 |
 | `index.html` | 引入 Google Fonts：`Noto Sans SC`、`Plus Jakarta Sans`（对话页等排版） |
 | `config/apiBase.ts` | `API_BASE_URL`，与后端 `/api` 一致 |
+| `config/previewIframeUrl.ts` | `buildPreviewIframeUrl`：dev 下 `/__wm_code_output/...` 同源，prod 下直连 `API_BASE_URL` |
 | `config/deploy.ts` | 独立部署站点根 `http://localhost`、构建 `http://localhost/{deployKey}/`（与预览 `code_output` 区分） |
 | `api/appController.ts`、`api/userController.ts`、`api/chatHistoryController.ts` | OpenAPI 生成接口 |
 | `api/typings.d.ts` | 全局 `API` 类型；**请求体/查询中的 Long 主键（`id`、`appId`、`userId` 等）约定为 `string`，避免 `Number()` 精度丢失** |
@@ -136,6 +137,7 @@
 |------|------|
 | `routeParams.ts` | `routeParamAsString`：路由 id 保持字符串，避免 Long 精度丢失 |
 | `markdownRender.ts` | Markdown 渲染 + DOMPurify + highlight |
+| `previewVisualEditor.ts` | 对话页 iframe 可视化选元素：注入脚本、`postMessage`；`formatSelectedForPrompt` 不含 HTML（省 token） |
 
 ---
 
@@ -204,5 +206,7 @@ flowchart TB
 | 2026-04-04 | 对话页：`codeGenType` 为 `vue_project` 时右侧预览指向 `code_output/.../dist/index.html` |
 | 2026-04-04 | 对话页顶栏：部署左侧增加「下载源码」`GET /app/download/{appId}`（zip） |
 | 2026-04-04 | 对话页：标题右侧与信息 Popover 展示 `codeGenType`（中文映射） |
+| 2026-04-04 | 对话页：可视化编辑（iframe 选元素、`previewVisualEditor.ts`）、Vite 代理 `__wm_code_output` |
+| 2026-04-04 | 对话页预览：`onStreamDone` 在延迟结束后再更新 `_t`；`AppWebPreview` 加 key；代理响应禁用强缓存 |
 | 2026-04-04 | 对话页主区左右列宽改为 `1fr / 3fr` |
 | 2026-04-04 | 首页卡片与应用编辑：`cover` 为子路径时 `resolveAppCoverUrl` 拼 `screen_shot/` 再请求 |

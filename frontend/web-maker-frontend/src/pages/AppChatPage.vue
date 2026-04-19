@@ -2,12 +2,14 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message as antdMessage } from 'ant-design-vue'
-import { DownOutlined, DownloadOutlined } from '@ant-design/icons-vue'
+import { DownOutlined, DownloadOutlined, EditOutlined } from '@ant-design/icons-vue'
 import { getAppVoById, deployApp, deleteApp, deleteAppAdmin, downloadAppSourceCode } from '@/api/appController'
 import AppChatPanel from '@/components/AppChatPanel.vue'
 import AppWebPreview from '@/components/AppWebPreview.vue'
 import { routeParamAsString } from '@/utils/routeParams'
 import { API_BASE_URL } from '@/config/apiBase'
+import { buildPreviewIframeUrl } from '@/config/previewIframeUrl'
+import type { PreviewSelectedPayload } from '@/utils/previewVisualEditor'
 import { useLoginUserStore } from '@/stores/loginUser'
 import { resolveUserAvatarUrl } from '@/utils/userAvatarUrl'
 
@@ -20,6 +22,11 @@ const appInfo = ref<API.AppVO>()
 const deployUrl = ref<string>('')
 const deploying = ref(false)
 const downloading = ref(false)
+/** 右侧预览：可视化点选元素 */
+const previewEditMode = ref(false)
+const previewSelectedElement = ref<PreviewSelectedPayload | null>(null)
+/** 右侧 iframe 是否成功注入选元素脚本（跨域时为 false；iframe 加载完成前为 false） */
+const previewBridgeOk = ref(false)
 /** 历史消息≥2 条时可展示右侧站点预览 */
 const previewUnlockedByHistory = ref(false)
 /** 流式生成完成后解锁预览 */
@@ -125,7 +132,7 @@ watch(
 )
 
 /**
- * 显式请求 index.html：与手动在浏览器中访问一致；仅目录 URL（末尾 /）时 Spring 对欢迎页解析可能与直接访问 index.html 不一致。
+ * iframe 预览地址；开发环境经 Vite 同源代理以便注入可视化编辑脚本（previewVisualEditor.ts）
  */
 const previewUrl = computed(() => {
   if (!appId) return ''
@@ -133,12 +140,56 @@ const previewUrl = computed(() => {
   if (previewPreparing.value) return ''
   if (!previewUnlockedByHistory.value && !previewUnlockedByStream.value) return ''
   const codeGenType = appInfo.value?.codeGenType?.trim() || 'html'
-  const dir = `${codeGenType}_${appId}`
-  // vue_project：构建产物在 dist 下，静态预览需访问 dist/index.html
-  const indexPath = codeGenType === 'vue_project' ? 'dist/index.html' : 'index.html'
-  const base = `${API_BASE_URL}/code_output/${dir}/${indexPath}`
-  return `${base}?_t=${previewRefreshKey.value}`
+  return buildPreviewIframeUrl(appId, codeGenType, previewRefreshKey.value)
 })
+
+watch(
+  previewUrl,
+  (u) => {
+    previewBridgeOk.value = false
+    if (!u) {
+      previewEditMode.value = false
+      previewSelectedElement.value = null
+    }
+  },
+  { immediate: true },
+)
+
+function togglePreviewEdit() {
+  if (!previewUrl.value) {
+    antdMessage.warning('预览就绪后可使用可视化编辑')
+    return
+  }
+  if (!canChat.value) return
+  if (previewEditMode.value) {
+    previewEditMode.value = false
+    previewSelectedElement.value = null
+  } else {
+    if (!previewBridgeOk.value) {
+      antdMessage.warning('预览为跨域，无法点选元素。请使用开发服务器（已配置同源代理）或将前后端部署为同域。')
+      return
+    }
+    previewEditMode.value = true
+  }
+}
+
+function onPreviewBridgeReady(ok: boolean) {
+  previewBridgeOk.value = ok
+}
+
+function onPreviewElementSelect(payload: PreviewSelectedPayload) {
+  if (!previewEditMode.value) return
+  previewSelectedElement.value = payload
+}
+
+function clearPreviewSelection() {
+  previewSelectedElement.value = null
+}
+
+function onPreviewSendReset() {
+  previewSelectedElement.value = null
+  previewEditMode.value = false
+}
 
 /** 首屏游标结果可推断「对话总条数≥2」时展示右侧预览（不区分 user/ai） */
 function onHistoryMeta(payload: { totalKnownAtLeast2: boolean }) {
@@ -156,11 +207,12 @@ function onStreamStart() {
 
 async function onStreamDone() {
   await fetchAppInfo()
-  previewRefreshKey.value = Date.now()
   isStreaming.value = false
   previewPreparing.value = true
   // 流结束后再稍等，降低「目录尚未写完就请求」导致的 404
   await new Promise((r) => setTimeout(r, 5000))
+  // 在延迟结束后再更新缓存破坏参数，避免 iframe 在磁盘尚未写完时就请求并缓存旧/空响应
+  previewRefreshKey.value = Date.now()
   previewUnlockedByStream.value = true
   previewPreparing.value = false
 }
@@ -312,6 +364,17 @@ async function handleDownloadSource() {
           <p class="header-sub">实时对话与生成预览 · 左侧输入，右侧查看页面效果</p>
         </div>
         <div class="header-actions">
+          <a-tooltip :title="previewEditMode ? '退出可视化编辑' : '可视化编辑（点选右侧预览元素）'">
+            <a-button
+              size="large"
+              class="btn-preview-edit"
+              :type="previewEditMode ? 'primary' : 'default'"
+              :disabled="!appId || !previewUrl || !canChat"
+              @click="togglePreviewEdit"
+            >
+              <EditOutlined />
+            </a-button>
+          </a-tooltip>
           <a-button
             size="large"
             class="btn-download"
@@ -341,10 +404,13 @@ async function handleDownloadSource() {
           :can-send="canChat"
           :can-load-history="canLoadChatHistory"
           :init-prompt="appInfo.initPrompt ?? ''"
+          :preview-selection="previewSelectedElement"
           @stream-start="onStreamStart"
           @stream-done="onStreamDone"
           @stream-error="onStreamError"
           @history-meta="onHistoryMeta"
+          @clear-preview-selection="clearPreviewSelection"
+          @preview-send-reset="onPreviewSendReset"
         />
       </div>
       <div class="preview-col preview-surface">
@@ -366,7 +432,14 @@ async function handleDownloadSource() {
               <p class="ph-desc">流式生成结束后，将自动在此处展示生成页面</p>
             </template>
           </div>
-          <AppWebPreview v-else :url="previewUrl" />
+          <AppWebPreview
+            v-else
+            :key="'preview-' + String(previewRefreshKey)"
+            :url="previewUrl"
+            :edit-mode="previewEditMode && !!previewUrl"
+            @select="onPreviewElementSelect"
+            @bridge-ready="onPreviewBridgeReady"
+          />
         </div>
       </div>
     </div>
@@ -538,6 +611,28 @@ async function handleDownloadSource() {
   flex-shrink: 0;
   gap: 12px;
   padding-bottom: 2px;
+}
+
+.btn-preview-edit {
+  width: 60px;
+  min-width: 60px;
+  height: 40px;
+  padding: 0 !important;
+  font-weight: 600;
+  border-radius: 12px !important;
+}
+
+/* 未进入编辑：青绿浅底+清晰描边，避免与白底顶栏融在一起 */
+.btn-preview-edit.ant-btn-default {
+  background: linear-gradient(180deg, #ecfdf5 0%, #d1fae5 100%) !important;
+  border: 1px solid rgba(13, 148, 136, 0.45) !important;
+  color: #0f766e !important;
+  box-shadow: 0 1px 3px rgba(13, 148, 136, 0.12);
+}
+.btn-preview-edit.ant-btn-default:hover {
+  border-color: #0d9488 !important;
+  color: #115e59 !important;
+  background: linear-gradient(180deg, #d1fae5 0%, #a7f3d0 100%) !important;
 }
 
 .btn-download {

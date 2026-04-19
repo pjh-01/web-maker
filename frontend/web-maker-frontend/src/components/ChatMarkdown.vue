@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { EditOutlined } from '@ant-design/icons-vue'
 import { renderMarkdownToSafeHtml } from '@/utils/markdownRender'
 import 'highlight.js/styles/github.css'
 
@@ -7,14 +8,105 @@ const props = defineProps<{
   content: string
 }>()
 
-const html = computed(() => renderMarkdownToSafeHtml(props.content))
+/** 以「[工具调用]」开头的行视为工具调用说明，与正文 Markdown 分段渲染 */
+type Segment = { kind: 'markdown'; text: string } | { kind: 'tool'; lines: string[] }
+
+function parseSegments(raw: string): Segment[] {
+  const lines = raw.split('\n')
+  const out: Segment[] = []
+  let mdBuf: string[] = []
+  let toolBuf: string[] = []
+  const isToolLine = (line: string) => /^\s*\[工具调用\]/.test(line)
+
+  const flushMd = () => {
+    if (mdBuf.length) {
+      out.push({ kind: 'markdown', text: mdBuf.join('\n') })
+      mdBuf = []
+    }
+  }
+  const flushTool = () => {
+    if (toolBuf.length) {
+      out.push({ kind: 'tool', lines: [...toolBuf] })
+      toolBuf = []
+    }
+  }
+
+  for (const line of lines) {
+    if (isToolLine(line)) {
+      flushMd()
+      toolBuf.push(line)
+    } else {
+      flushTool()
+      mdBuf.push(line)
+    }
+  }
+  flushMd()
+  flushTool()
+  return out
+}
+
+const segments = computed(() => parseSegments(props.content ?? ''))
+
+const mdHtml = (text: string) => renderMarkdownToSafeHtml(text)
 </script>
 
 <template>
-  <div class="chat-md" v-html="html" />
+  <div class="chat-md-wrap">
+    <template v-for="(seg, i) in segments" :key="i">
+      <div v-if="seg.kind === 'tool'" class="ai-tool-calls" role="group" aria-label="工具调用">
+        <div v-for="(line, j) in seg.lines" :key="j" class="ai-tool-call-line">
+          <span class="ai-tool-call-icon" aria-hidden="true">
+            <EditOutlined />
+          </span>
+          <span class="ai-tool-call-text">{{ line }}</span>
+        </div>
+      </div>
+      <div v-else class="chat-md" v-html="mdHtml(seg.text)" />
+    </template>
+  </div>
 </template>
 
 <style scoped>
+.chat-md-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+/* 工具调用：无框线，仅用灰字 + 编辑图标与正文、代码块区分 */
+.ai-tool-calls {
+  margin: 0.4em 0;
+  padding: 0;
+}
+.ai-tool-call-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #64748b;
+  letter-spacing: 0.01em;
+}
+.ai-tool-call-line + .ai-tool-call-line {
+  margin-top: 4px;
+}
+.ai-tool-call-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  margin-top: 1px;
+  font-size: 14px;
+  color: #94a3b8;
+  opacity: 0.95;
+}
+.ai-tool-call-text {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-sans-serif, 'Noto Sans SC', system-ui, sans-serif;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
 .chat-md {
   font-size: 14px;
   line-height: 1.65;

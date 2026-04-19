@@ -7,6 +7,12 @@ import { listChatHistoryVoByCursor } from '@/api/chatHistoryController'
 import ChatMarkdown from '@/components/ChatMarkdown.vue'
 import { useLoginUserStore } from '@/stores/loginUser'
 import { resolveUserAvatarUrl } from '@/utils/userAvatarUrl'
+import {
+  formatSelectedForPrompt,
+  type PreviewSelectedPayload,
+  summarizeSelectionForAlert,
+  summarizeSelectionForBubble,
+} from '@/utils/previewVisualEditor'
 
 const loginUserStore = useLoginUserStore()
 
@@ -23,6 +29,8 @@ type ChatMessageItem = {
   userAvatar?: string
   /** 用于头像缺省时的首字 */
   userName?: string
+  /** 仅本地发送时：预览选区一行摘要，用于气泡展示（接口历史无此字段） */
+  previewContextLine?: string
 }
 
 const props = withDefaults(
@@ -33,8 +41,10 @@ const props = withDefaults(
     canLoadHistory?: boolean
     /** 应用初始提示词，仅在本人、无历史时用于自动首条对话 */
     initPrompt?: string
+    /** 可视化编辑选中的预览元素，发送时拼入提示词 */
+    previewSelection?: PreviewSelectedPayload | null
   }>(),
-  { canSend: true, canLoadHistory: false, initPrompt: '' },
+  { canSend: true, canLoadHistory: false, initPrompt: '', previewSelection: null },
 )
 
 const emit = defineEmits<{
@@ -43,6 +53,10 @@ const emit = defineEmits<{
   (e: 'streamError', payload: { userMessage: string; error: unknown }): void
   /** 首屏游标结果可推断「对话记录总条数≥2」时，父级解锁右侧预览（不区分 user/ai） */
   (e: 'historyMeta', payload: { totalKnownAtLeast2: boolean }): void
+  /** 用户关闭 Alert 或需清空选中 */
+  (e: 'clear-preview-selection'): void
+  /** 已带选中上下文发送，父级应退出编辑模式并清空选中 */
+  (e: 'preview-send-reset'): void
 }>()
 
 const messages = ref<ChatMessageItem[]>([])
@@ -266,14 +280,19 @@ watch(
   { immediate: true },
 )
 
-function startStream(userMessage: string) {
+/**
+ * @param backendMessage 发给 SSE/后端的完整文本（可含选中元素上下文）
+ * @param displayUserMessage 展示在 streamDone/错误里的人类可读用户句（气泡内仍为用户原文）
+ */
+function startStream(backendMessage: string, displayUserMessage?: string) {
   if (!props.canSend) return
+  const displayTag = displayUserMessage ?? backendMessage
   closeCurrentStream()
   loading.value = true
   emit('streamStart')
 
   let aiMsg = ''
-  const sseUrl = buildSseUrl(userMessage)
+  const sseUrl = buildSseUrl(backendMessage)
 
   const es = new EventSource(sseUrl, { withCredentials: true } as any)
   currentEventSource = es
@@ -284,7 +303,7 @@ function startStream(userMessage: string) {
     if (finishedByDoneEvent) return
     finishedByDoneEvent = true
     loading.value = false
-    emit('streamDone', { userMessage, aiMessage: aiMsg })
+    emit('streamDone', { userMessage: displayTag, aiMessage: aiMsg })
     void scrollToBottom()
   }
 
@@ -334,10 +353,10 @@ function startStream(userMessage: string) {
 
     loading.value = false
     if (isClosed) {
-      emit('streamDone', { userMessage, aiMessage: aiMsg })
+      emit('streamDone', { userMessage: displayTag, aiMessage: aiMsg })
     } else {
       antdMessage.error('对话连接异常，请稍后重试')
-      emit('streamError', { userMessage, error: err })
+      emit('streamError', { userMessage: displayTag, error: err })
     }
     void scrollToBottom()
   }
@@ -347,15 +366,25 @@ const sendMessage = async () => {
   if (!props.canSend) return
   const userMessage = input.value?.trim()
   if (!userMessage) return
+  const hadSelection = !!props.previewSelection
+  let backendMessage = userMessage
+  if (hadSelection) {
+    backendMessage = `${formatSelectedForPrompt(props.previewSelection!)}\n\n【用户说明】\n${userMessage}`
+  }
+  const previewLine = hadSelection ? summarizeSelectionForBubble(props.previewSelection!) : undefined
   messages.value.push({
     role: 'user',
     content: userMessage,
+    previewContextLine: previewLine,
     userAvatar: loginAvatar.value,
     userName: loginName.value,
   })
   input.value = ''
+  if (hadSelection) {
+    emit('preview-send-reset')
+  }
   await scrollToBottom()
-  startStream(userMessage)
+  startStream(backendMessage, userMessage)
 }
 
 /** 回车发送；Shift+Enter 换行 */
@@ -395,7 +424,13 @@ onBeforeUnmount(() => {
             </template>
           </a-avatar>
           <div class="msg-bubble">
-            <span v-if="msg.role === 'user'" class="user-plain">{{ msg.content }}</span>
+            <div v-if="msg.role === 'user'" class="user-bubble-body">
+              <div v-if="msg.previewContextLine" class="user-preview-block">
+                <span class="user-preview-label">选区</span>
+                <p class="user-preview-line">{{ msg.previewContextLine }}</p>
+              </div>
+              <span class="user-plain">{{ msg.content }}</span>
+            </div>
             <ChatMarkdown v-else :content="msg.content" />
           </div>
           <a-avatar
@@ -410,6 +445,19 @@ onBeforeUnmount(() => {
       </template>
     </div>
     <div class="input-bar">
+      <a-alert
+        v-if="canSend && previewSelection"
+        type="info"
+        show-icon
+        closable
+        class="preview-selection-alert"
+        @close="emit('clear-preview-selection')"
+      >
+        <template #message>已选预览元素</template>
+        <template #description>
+          <span class="preview-selection-desc">{{ summarizeSelectionForAlert(previewSelection) }}</span>
+        </template>
+      </a-alert>
       <a-tooltip v-if="!canSend" title="无法在别人的作品下对话哦~">
         <span class="input-tooltip-wrap">
           <a-textarea
@@ -516,12 +564,49 @@ onBeforeUnmount(() => {
   border: 1px solid #e8e8e8;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
+.user-bubble-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+}
+.user-preview-block {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px dashed rgba(13, 148, 136, 0.35);
+}
+.user-preview-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #0d9488;
+  margin-bottom: 4px;
+}
+.user-preview-line {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #475569;
+  word-break: break-word;
+}
 .user-plain {
   white-space: pre-wrap;
   word-break: break-word;
   font-size: 14px;
   line-height: 1.6;
   color: #1d2129;
+}
+.preview-selection-alert {
+  margin-bottom: 10px;
+  border-radius: 10px !important;
+}
+.preview-selection-desc {
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: break-word;
 }
 .input-bar {
   flex-shrink: 0;

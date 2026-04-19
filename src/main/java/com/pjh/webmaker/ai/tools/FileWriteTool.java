@@ -1,10 +1,13 @@
 package com.pjh.webmaker.ai.tools;
 
+import cn.hutool.core.io.FileUtil;
+import cn.hutool.json.JSONObject;
 import com.pjh.webmaker.constant.AppConstant;
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.agent.tool.ToolMemoryId;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -13,11 +16,38 @@ import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 
 
+
 /**
  * 文件写入工具，AI可以通过文件调用的方式写入文件
  */
 @Slf4j
-public class FileWriteTool {
+@Component
+public class FileWriteTool extends BaseTool {
+    @Override
+    public String getToolName() {
+        return "writeFile";
+    }
+
+    @Override
+    public String getDisplayName() {
+        return "写入文件";
+    }
+
+    @Override
+    public String generateToolExecutedResult(JSONObject arguments) {
+        String relativeFilePath = arguments.getStr("relativeFilePath");
+        // 从这个文件路径里，提取文件后缀名
+        // 例如"src/components/App.vue"，提取出"App.vue"
+        String suffix = FileUtil.getSuffix(relativeFilePath);
+        String content = arguments.getStr("content");
+        return String.format("""
+                        [工具调用] %s %s
+                        ```%s
+                        %s
+                        ```
+                        """, getDisplayName(), relativeFilePath, suffix, content);
+    }
+
     /**
      * 应当使用@P注解为AI解释参数的含义，防止AI出现幻觉（即使用了错误的工具、或者传入了错误的参数）
      *

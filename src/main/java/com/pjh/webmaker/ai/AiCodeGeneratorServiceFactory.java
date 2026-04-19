@@ -4,7 +4,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.jfinal.template.stat.ast.Switch;
-import com.pjh.webmaker.ai.tools.FileWriteTool;
+import com.pjh.webmaker.ai.tools.*;
 import com.pjh.webmaker.model.enums.CodeGenTypeEnum;
 import com.pjh.webmaker.service.ChatHistoryService;
 import dev.langchain4j.community.store.memory.chat.redis.RedisChatMemoryStore;
@@ -68,6 +68,9 @@ public class AiCodeGeneratorServiceFactory {
     @Resource
     private ChatHistoryService chatHistoryService;
 
+    @Resource
+    private ToolManager toolManager;
+
     /**
      * AI Service实例缓存
      */
@@ -75,17 +78,18 @@ public class AiCodeGeneratorServiceFactory {
             .maximumSize(1000)
             .expireAfterWrite(Duration.ofHours(2))
             .removalListener((key, value, cause) -> {
-                log.debug("AI Service has been removed，remove key:{},remove reason:{}", key,cause);
+                log.debug("AI Service has been removed，remove key:{},remove reason:{}", key, cause);
             })
             .build();
 
     /**
      * 兼容老逻辑，当时还没有vue模式，AI Service的创建只需要appId
+     *
      * @param appId
      * @return
      */
     public AiCodeGeneratorService getAiServicesByAppId(Long appId) {
-        return getAiServicesByAppId(appId,CodeGenTypeEnum.HTML);
+        return getAiServicesByAppId(appId, CodeGenTypeEnum.HTML);
     }
 
 
@@ -96,13 +100,14 @@ public class AiCodeGeneratorServiceFactory {
      * 创建完后放进缓存
      * 然后返回这个新对象
      * 这里的 key-> 只是占位，表示“缓存系统会把 key 传给我”,叫什么都无所谓，只是因为 get 的第二个参数要求你传进去的是一个函数，函数就必须有形参，哪怕你不用它，也得写一个。
+     *
      * @param appId
      * @param codeGenTypeEnum
      * @return
      */
-    public AiCodeGeneratorService getAiServicesByAppId(Long appId,CodeGenTypeEnum codeGenTypeEnum) {
+    public AiCodeGeneratorService getAiServicesByAppId(Long appId, CodeGenTypeEnum codeGenTypeEnum) {
         String cacheKey = appId + "_" + codeGenTypeEnum.getValue();
-        return serviceCache.get(cacheKey,key-> createAiCodeGeneratorService(appId,codeGenTypeEnum));
+        return serviceCache.get(cacheKey, key -> createAiCodeGeneratorService(appId, codeGenTypeEnum));
     }
 
     /**
@@ -112,7 +117,7 @@ public class AiCodeGeneratorServiceFactory {
      */
     @Bean
     public AiCodeGeneratorService aiCodeGeneratorService() {
-        return createAiCodeGeneratorService(1L,CodeGenTypeEnum.HTML);
+        return createAiCodeGeneratorService(1L, CodeGenTypeEnum.HTML);
     }
 
     /**
@@ -144,7 +149,7 @@ public class AiCodeGeneratorServiceFactory {
             case VUE_PROJECT -> AiServices.builder(AiCodeGeneratorService.class)
                     .streamingChatModel(reasoningStreamingChatModel)
                     .chatMemoryProvider(memoryId -> memory) // 每个对话记忆窗口最多保留 xx 条消息，接口使用memoryId注解，工厂类就必须要提供memoryProvider了，否则会报错：No MemoryProvider found for memoryId: 1，所以这里使用chatMemory方法提供记忆
-                    .tools(new FileWriteTool()) //赋予LLM工具调用能力
+                    .tools(toolManager.getAllTools()) //赋予LLM工具调用能力,tools参数要求接收数组，而不是list集合
                     // hallucinatedToolNameStrategy全名“幻觉工具名称策略”，配置了找不到工具的情况，可以告诉LLM找不到工具，让框架帮忙解决LLM的幻觉
                     .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
                             toolExecutionRequest, "Error : there is no tools called" + toolExecutionRequest.name()
