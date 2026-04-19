@@ -1,8 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { EditOutlined } from '@ant-design/icons-vue'
 import { renderMarkdownToSafeHtml } from '@/utils/markdownRender'
 import 'highlight.js/styles/github.css'
+
+/** 超过此行数的 fenced 代码块默认折叠 */
+const CODE_COLLAPSE_MIN_LINES = 5
+
+/** 动态插入 DOM 使用的内联 SVG：双 chevron，表示展开 / 收起整块代码 */
+const SVG_CODE_EXPAND = `<svg class="chat-code-collapse-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/><path d="M6 4l6 6 6-6"/></svg>`
+const SVG_CODE_COLLAPSE = `<svg class="chat-code-collapse-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/><path d="M6 10l6-6 6 6"/></svg>`
 
 const props = defineProps<{
   content: string
@@ -48,10 +55,101 @@ function parseSegments(raw: string): Segment[] {
 const segments = computed(() => parseSegments(props.content ?? ''))
 
 const mdHtml = (text: string) => renderMarkdownToSafeHtml(text)
+
+const wrapRef = ref<HTMLElement | null>(null)
+
+function countBlockCodeLines(pre: HTMLPreElement): number {
+  const code = pre.querySelector('code')
+  const text = (code ?? pre).textContent ?? ''
+  if (!text) return 0
+  return text.split('\n').length
+}
+
+/** 将过长的 fenced 代码块包一层折叠容器（流式更新会重建 DOM，每次渲染后重新执行） */
+function enhanceCollapsibleCodeBlocks(root: HTMLElement | null) {
+  if (!root) return
+  const pres = root.querySelectorAll<HTMLPreElement>('.chat-md pre')
+  pres.forEach((pre) => {
+    if (pre.closest('.chat-code-collapse')) return
+    const n = countBlockCodeLines(pre)
+    if (n <= CODE_COLLAPSE_MIN_LINES) return
+
+    const parent = pre.parentElement
+    if (!parent) return
+    const nextSibling = pre.nextSibling
+
+    const wrapper = document.createElement('div')
+    wrapper.className = 'chat-code-collapse'
+    wrapper.dataset.expanded = 'false'
+    wrapper.dataset.lines = String(n)
+
+    const body = document.createElement('div')
+    body.className = 'chat-code-collapse-body'
+
+    const fog = document.createElement('div')
+    fog.className = 'chat-code-collapse-fog'
+    fog.setAttribute('aria-hidden', 'true')
+
+    const actions = document.createElement('div')
+    actions.className = 'chat-code-collapse-actions'
+
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'chat-code-collapse-btn'
+    btn.innerHTML = `<span class="chat-code-collapse-icon-inner">${SVG_CODE_EXPAND}</span>`
+    btn.setAttribute('aria-expanded', 'false')
+    btn.setAttribute('aria-label', `展开代码，共 ${n} 行`)
+
+    actions.appendChild(btn)
+    body.appendChild(pre)
+    body.appendChild(fog)
+    body.appendChild(actions)
+    wrapper.appendChild(body)
+
+    if (nextSibling) parent.insertBefore(wrapper, nextSibling)
+    else parent.appendChild(wrapper)
+  })
+}
+
+function onCollapseAreaClick(e: MouseEvent) {
+  const t = e.target as HTMLElement | null
+  const btn = t?.closest?.('.chat-code-collapse-btn') as HTMLButtonElement | null
+  if (!btn || !wrapRef.value?.contains(btn)) return
+  const wrap = btn.closest('.chat-code-collapse') as HTMLElement | null
+  if (!wrap) return
+  const wasExpanded = wrap.dataset.expanded === 'true'
+  const nowExpanded = !wasExpanded
+  const lines = Number(wrap.dataset.lines || 0)
+  wrap.dataset.expanded = nowExpanded ? 'true' : 'false'
+  btn.innerHTML = `<span class="chat-code-collapse-icon-inner">${nowExpanded ? SVG_CODE_COLLAPSE : SVG_CODE_EXPAND}</span>`
+  btn.setAttribute('aria-expanded', nowExpanded ? 'true' : 'false')
+  btn.setAttribute('aria-label', nowExpanded ? '收起代码' : `展开代码，共 ${lines} 行`)
+}
+
+function runEnhance() {
+  nextTick(() => enhanceCollapsibleCodeBlocks(wrapRef.value))
+}
+
+watch(
+  () => props.content,
+  () => {
+    runEnhance()
+  },
+  { flush: 'post' },
+)
+
+onMounted(() => {
+  runEnhance()
+  wrapRef.value?.addEventListener('click', onCollapseAreaClick)
+})
+
+onBeforeUnmount(() => {
+  wrapRef.value?.removeEventListener('click', onCollapseAreaClick)
+})
 </script>
 
 <template>
-  <div class="chat-md-wrap">
+  <div ref="wrapRef" class="chat-md-wrap">
     <template v-for="(seg, i) in segments" :key="i">
       <div v-if="seg.kind === 'tool'" class="ai-tool-calls" role="group" aria-label="工具调用">
         <div v-for="(line, j) in seg.lines" :key="j" class="ai-tool-call-line">
@@ -126,6 +224,128 @@ const mdHtml = (text: string) => renderMarkdownToSafeHtml(text)
   overflow-x: auto;
   background: #f6f8fa;
   border: 1px solid #e5e6eb;
+}
+/* 折叠容器承担外边距，内部 pre 不再重复外边距 */
+.chat-md :deep(.chat-code-collapse pre) {
+  margin: 0;
+}
+.chat-md :deep(.chat-code-collapse) {
+  margin: 0.6em 0;
+  min-width: 0;
+}
+.chat-md :deep(.chat-code-collapse-body) {
+  position: relative;
+  font-size: 12.5px;
+  line-height: 1.5;
+  border-radius: 8px;
+}
+/* 折叠高度：约 5 行 + 内边距 */
+.chat-md :deep(.chat-code-collapse[data-expanded='false'] .chat-code-collapse-body) {
+  max-height: calc(24px + 1.5em * 5);
+  overflow: hidden;
+}
+/* 底部虚化：渐变 + 轻微毛玻璃，压在最后一行代码上 */
+.chat-md :deep(.chat-code-collapse-fog) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(1.5em + 18px);
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    #f6f8fa 0%,
+    rgba(246, 248, 250, 0.82) 35%,
+    rgba(246, 248, 250, 0.35) 70%,
+    transparent 100%
+  );
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition: opacity 0.2s ease;
+}
+.chat-md :deep(.chat-code-collapse[data-expanded='true'] .chat-code-collapse-fog) {
+  opacity: 0;
+  visibility: hidden;
+}
+/* 展开后悬停时底部轻遮罩，便于看清收起图标 */
+.chat-md :deep(.chat-code-collapse[data-expanded='true'] .chat-code-collapse-body::after) {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(1.5em + 20px);
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(to top, rgba(246, 248, 250, 0.96), transparent);
+  transition: opacity 0.2s ease;
+}
+.chat-md :deep(.chat-code-collapse[data-expanded='true']:hover .chat-code-collapse-body::after) {
+  opacity: 1;
+}
+/* 图标条：叠在代码块底部最后一行区域 */
+.chat-md :deep(.chat-code-collapse-actions) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(1.5em + 8px);
+  padding-bottom: 6px;
+  pointer-events: none;
+}
+.chat-md :deep(.chat-code-collapse-btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  color: #165dff;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  opacity: 0;
+  pointer-events: auto;
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease,
+    background 0.18s ease;
+}
+.chat-md :deep(.chat-code-collapse-btn .chat-code-collapse-icon-inner) {
+  display: inline-flex;
+  line-height: 0;
+}
+.chat-md :deep(.chat-code-collapse-btn .chat-code-collapse-svg) {
+  display: block;
+}
+/* 悬停整块代码区域时显示展开/收起图标（非单独一行） */
+.chat-md :deep(.chat-code-collapse:hover .chat-code-collapse-btn),
+.chat-md :deep(.chat-code-collapse:focus-within .chat-code-collapse-btn) {
+  opacity: 1;
+}
+.chat-md :deep(.chat-code-collapse-btn:hover) {
+  background: #fff;
+  color: #4080ff;
+  transform: scale(1.06);
+}
+.chat-md :deep(.chat-code-collapse-btn:focus-visible) {
+  opacity: 1;
+  outline: 2px solid #165dff;
+  outline-offset: 2px;
+}
+@media (hover: none) {
+  .chat-md :deep(.chat-code-collapse-btn) {
+    opacity: 0.9;
+  }
 }
 .chat-md :deep(code) {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
