@@ -91,6 +91,10 @@ public class JsonMessageStreamHandler {
         // 解析 JSON
         StreamMessage streamMessage = JSONUtil.toBean(chunk, StreamMessage.class);
         StreamMessageTypeEnum typeEnum = StreamMessageTypeEnum.getEnumByValue(streamMessage.getType());
+        if (typeEnum == null) {
+            log.warn("不支持的流式消息类型: {}", streamMessage.getType());
+            return "";
+        }
         switch (typeEnum) {
             case AI_RESPONSE -> {
                 AiResponseMessage aiMessage = JSONUtil.toBean(chunk, AiResponseMessage.class);
@@ -103,12 +107,19 @@ public class JsonMessageStreamHandler {
                 ToolRequestMessage toolRequestMessage = JSONUtil.toBean(chunk, ToolRequestMessage.class);
                 String toolId = toolRequestMessage.getId();
                 String toolName = toolRequestMessage.getName();
+                if (StrUtil.isBlank(toolId) || StrUtil.isBlank(toolName)) {
+                    return "";
+                }
                 // 检查是否是第一次看到这个工具 ID
-                if (toolId != null && !toolsSet.contains(toolId)) {
+                if (!toolsSet.contains(toolId)) {
                     // 第一次调用这个工具，记录 ID 并完整返回工具信息
                     toolsSet.add(toolId);
                     // 根据工具名称获取工具实例
                     BaseTool tool = toolManager.getTool(toolName);
+                    if (tool == null) {
+                        log.warn("未找到工具实例，toolName: {}", toolName);
+                        return "";
+                    }
                     // 返回格式化信息
                     return tool.generateToolRequestResponse();
                 } else {
@@ -119,8 +130,17 @@ public class JsonMessageStreamHandler {
             case TOOL_EXECUTED -> {
                 ToolExecutedMessage toolExecutedMessage = JSONUtil.toBean(chunk, ToolExecutedMessage.class);
                 String toolName = toolExecutedMessage.getName();
-                JSONObject entries = JSONUtil.parseObj(toolExecutedMessage.getArguments());
+                if (StrUtil.isBlank(toolName)) {
+                    return "";
+                }
+                JSONObject entries = StrUtil.isBlank(toolExecutedMessage.getArguments())
+                        ? new JSONObject()
+                        : JSONUtil.parseObj(toolExecutedMessage.getArguments());
                 BaseTool tool = toolManager.getTool(toolName);
+                if (tool == null) {
+                    log.warn("未找到工具实例，toolName: {}", toolName);
+                    return "";
+                }
                 String result = tool.generateToolExecutedResult(entries);
                 // 输出前端和要持久化的消息
                 String output = String.format("\n\n%s\n\n", result);

@@ -80,3 +80,6 @@ langchain4j:
       max-retries: 0
 #      response-format: json_object 流式不支持结构化输出
 
+pexels:
+  api-key: orxZgk7pFgsGVKrQLolZzS1viB7h4BwB3t4paZeQBj8SQ3YtXNoDLccJ
+

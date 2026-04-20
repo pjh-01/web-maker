@@ -71,8 +71,9 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         // 默认应用名称为初始化 prompt 的前 10 个字符
         app.setAppName(initPrompt.substring(0, Math.min(10, initPrompt.length())));
         app.setUserId(loginUser.getId());
-        // 让大模型根据需求的复杂度生成合适的CodeGenTypeEnum类型
-        CodeGenTypeEnum codeGenTypeEnum = aiCodeGenTypeRoutingService.selectCodeGenTypeEnum(initPrompt);
+//        // 让大模型根据需求的复杂度生成合适的CodeGenTypeEnum类型，其实有点不准，关了还是，默认vue吧
+//        CodeGenTypeEnum codeGenTypeEnum = aiCodeGenTypeRoutingService.selectCodeGenTypeEnum(initPrompt);
+        CodeGenTypeEnum codeGenTypeEnum = CodeGenTypeEnum.VUE_PROJECT;
         app.setCodeGenType(codeGenTypeEnum.getValue());
         boolean result = this.save(app);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);

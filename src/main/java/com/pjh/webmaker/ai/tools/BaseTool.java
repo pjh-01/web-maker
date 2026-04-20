@@ -9,7 +9,7 @@ import cn.hutool.json.JSONObject;
 public abstract class BaseTool {
 
     /**
-     * 获取工具的英文名称（对应方法名）
+     * 获取工具的英文名称（对应方法名），具体方法名一定要与这个名字一样，不然LLM找不到tool
      *
      * @return 工具英文名称
      */

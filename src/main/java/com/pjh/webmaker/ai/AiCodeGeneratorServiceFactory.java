@@ -4,6 +4,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.jfinal.template.stat.ast.Switch;
+import cn.hutool.core.io.resource.ResourceUtil;
 import com.pjh.webmaker.ai.tools.*;
 import com.pjh.webmaker.model.enums.CodeGenTypeEnum;
 import com.pjh.webmaker.service.ChatHistoryService;
@@ -17,7 +18,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.Arrays;
 import java.time.Duration;
+import java.util.stream.Collectors;
 
 
 /**
@@ -43,6 +46,14 @@ import java.time.Duration;
 @Configuration
 @Slf4j
 public class AiCodeGeneratorServiceFactory {
+
+    private static final String HTML_SYSTEM_PROMPT_PATH = "prompt/codegen-html-system-prompt.txt";
+
+    private static final String MULTI_FILE_SYSTEM_PROMPT_PATH = "prompt/codegen-multi-file-system-prompt.txt";
+
+    private static final String VUE_PROJECT_SYSTEM_PROMPT_PATH = "prompt/codegen-vue-project-system-prompt.txt";
+
+    private static final String IMAGE_COLLECTION_SYSTEM_PROMPT_PATH = "prompt/image-collection-system-prompt.txt";
 
 
     // langchain4j在AutoConfig.class中为流式模型配置的Bean名称叫openAiStreamingChatModel
@@ -131,6 +142,7 @@ public class AiCodeGeneratorServiceFactory {
      */
     public AiCodeGeneratorService createAiCodeGeneratorService(Long appId, CodeGenTypeEnum codeGenTypeEnum) {
         log.info("Creating new AiCodeGeneratorService instance for appId: {}", appId);
+        String systemPrompt = buildSystemPrompt(codeGenTypeEnum);
         // 根据appId区分的独立记忆
         MessageWindowChatMemory memory = MessageWindowChatMemory
                 .builder()
@@ -144,10 +156,12 @@ public class AiCodeGeneratorServiceFactory {
         return switch (codeGenTypeEnum) {
             case HTML, MULTI_FILE -> AiServices.builder(AiCodeGeneratorService.class)
                     .streamingChatModel(openAiStreamingChatModel)
+                    .systemMessageProvider(memoryId -> systemPrompt)
                     .chatMemory(memory)// 每个对话记忆窗口最多保留 xx 条消息,接口不指定memoryId，使用chatMemory方法即可
                     .build();
             case VUE_PROJECT -> AiServices.builder(AiCodeGeneratorService.class)
                     .streamingChatModel(reasoningStreamingChatModel)
+                    .systemMessageProvider(memoryId -> systemPrompt)
                     .chatMemoryProvider(memoryId -> memory) // 每个对话记忆窗口最多保留 xx 条消息，接口使用memoryId注解，工厂类就必须要提供memoryProvider了，否则会报错：No MemoryProvider found for memoryId: 1，所以这里使用chatMemory方法提供记忆
                     .tools(toolManager.getAllTools()) //赋予LLM工具调用能力,tools参数要求接收数组，而不是list集合
                     // hallucinatedToolNameStrategy全名“幻觉工具名称策略”，配置了找不到工具的情况，可以告诉LLM找不到工具，让框架帮忙解决LLM的幻觉
@@ -156,6 +170,34 @@ public class AiCodeGeneratorServiceFactory {
                     ))
                     .build();
         };
+    }
+
+    /**
+     * 根据代码生成模式拼接系统提示词。
+     * 网站生成类提示词统一追加图片收集提示词，保证所有生成模式都有图片搜索能力。
+     *
+     * @param codeGenTypeEnum 代码生成模式
+     * @return 拼接后的系统提示词
+     */
+    private String buildSystemPrompt(CodeGenTypeEnum codeGenTypeEnum) {
+        String codeGenPromptPath = switch (codeGenTypeEnum) {
+            case HTML -> HTML_SYSTEM_PROMPT_PATH;
+            case MULTI_FILE -> MULTI_FILE_SYSTEM_PROMPT_PATH;
+            case VUE_PROJECT -> VUE_PROJECT_SYSTEM_PROMPT_PATH;
+        };
+        return concatPrompts(codeGenPromptPath, IMAGE_COLLECTION_SYSTEM_PROMPT_PATH);
+    }
+
+    /**
+     * 按顺序读取并拼接 classpath 下的提示词文件。
+     *
+     * @param promptPaths 提示词文件路径
+     * @return 拼接后的提示词
+     */
+    private String concatPrompts(String... promptPaths) {
+        return Arrays.stream(promptPaths)
+                .map(ResourceUtil::readUtf8Str)
+                .collect(Collectors.joining("\n\n---\n\n"));
     }
 }
 

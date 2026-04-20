@@ -29,6 +29,11 @@ public interface AppConstant {
     String SCREEN_SHOT_ROOT_DIR = System.getProperty("user.dir") + "/src/main/resources/static/screen_shot";
 
     /**
+     * 应用封面截图目录
+     */
+    String Mermaid_Diagram_ROOT_DIR = System.getProperty("user.dir") + "/src/main/resources/static/mermaid_diagram";
+
+    /**
      * 应用部署域名
      */
     String CODE_DEPLOY_HOST = "http://localhost";
