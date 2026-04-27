@@ -1,11 +1,13 @@
 package com.pjh.webmaker.core;
 
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.pjh.webmaker.ai.AiCodeGeneratorService;
 import com.pjh.webmaker.ai.AiCodeGeneratorServiceFactory;
 import com.pjh.webmaker.ai.HtmlCodeResult;
 import com.pjh.webmaker.ai.MultiFileCodeResult;
 import com.pjh.webmaker.ai.model.message.AiResponseMessage;
+import com.pjh.webmaker.ai.model.message.GuardrailTriggeredMessage;
 import com.pjh.webmaker.ai.model.message.ToolExecutedMessage;
 import com.pjh.webmaker.ai.model.message.ToolRequestMessage;
 import com.pjh.webmaker.exception.BusinessException;
@@ -16,6 +18,7 @@ import com.pjh.webmaker.parser.CodeParser;
 import com.pjh.webmaker.parser.CodeParserExecutor;
 import com.pjh.webmaker.saver.CodeSaverExecutor;
 import com.pjh.webmaker.service.AppService;
+import dev.langchain4j.guardrail.GuardrailException;
 import dev.langchain4j.service.TokenStream;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +37,10 @@ import java.io.File;
 @Service
 @Slf4j
 public class AiCodeGeneratorFacade {
+
+    private static final String GUARDRAIL_MESSAGE_PREFIX = "输入安全护轨已触发：";
+
+    private static final String GUARDRIAL_FAILURE_MARKER = "failed with this message:";
 
     @Resource
     private AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory;
@@ -104,13 +111,38 @@ public class AiCodeGeneratorFacade {
     /**
      * 对Controller暴露的接口，接收用户输入和代码生成类型，返回一个代码流，同时在流处理完成后进行代码解析和保存
      *
-     * @param userMessage 用户信息
      * @param codeGenType 生成代码类型
      * @return 流式结果
      */
+    private Flux<String> buildGuardrailFeedbackFlux(GuardrailException e, CodeGenTypeEnum codeGenType) {
+        String message = GUARDRAIL_MESSAGE_PREFIX + extractGuardrailReason(e);
+        if (CodeGenTypeEnum.VUE_PROJECT.equals(codeGenType)) {
+            GuardrailTriggeredMessage guardrailTriggeredMessage = new GuardrailTriggeredMessage(message);
+            return Flux.just(JSONUtil.toJsonStr(guardrailTriggeredMessage));
+        }
+        return Flux.just(message);
+    }
+
+    /**
+     * 过滤掉 LangChain4j 抛出的英文包装，只保留护轨自身定义的业务提示。
+     *
+     * @param e 护轨异常
+     * @return 护轨原因
+     */
+    private String extractGuardrailReason(GuardrailException e) {
+        String rawMessage = StrUtil.blankToDefault(e.getMessage(), "请修改输入后重试");
+        int markerIndex = rawMessage.lastIndexOf(GUARDRIAL_FAILURE_MARKER);
+        if (markerIndex < 0) {
+            return rawMessage;
+        }
+        String guardrailReason = rawMessage.substring(markerIndex + GUARDRIAL_FAILURE_MARKER.length()).trim();
+        return StrUtil.blankToDefault(guardrailReason, "请修改输入后重试");
+    }
+
     public Flux<String> generateAndSaveCodeStream(String userMessage, CodeGenTypeEnum codeGenType, Long appId) {
         AiCodeGeneratorService AiServices = aiCodeGeneratorServiceFactory.getAiServicesByAppId(appId, codeGenType);
-        return switch (codeGenType) {
+        try {
+            Flux<String> resultFlux = switch (codeGenType) {
             case HTML -> {
                 Flux<String> codeStream = AiServices.generateHtmlCodeStream(userMessage);
                 yield processCodeStream(codeStream, codeGenType, appId);
@@ -124,7 +156,12 @@ public class AiCodeGeneratorFacade {
                 yield processTokenStream(vueProjectCodeStream);
             }
             default -> throw new BusinessException(ErrorCode.SYSTEM_ERROR, "不支持的类型");
-        };
+            };
+            return resultFlux.onErrorResume(GuardrailException.class,
+                    e -> buildGuardrailFeedbackFlux(e, codeGenType));
+        } catch (GuardrailException e) {
+            return buildGuardrailFeedbackFlux(e, codeGenType);
+        }
     }
 
 }

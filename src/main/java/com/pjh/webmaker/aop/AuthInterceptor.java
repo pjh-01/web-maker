@@ -16,6 +16,11 @@ import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+
+/**
+ * 表示这个类是一个 切面类。
+ * AOP 可以理解为：在不修改原方法代码的情况下，在方法执行前、执行后或执行过程中插入额外逻辑。
+ */
 @Aspect
 @Component
 public class AuthInterceptor {
@@ -25,6 +30,14 @@ public class AuthInterceptor {
 
     /**
      * 执行拦截
+     *
+     * 1.@Around属于 环绕通知，可以控制目标方法是否执行、何时执行、执行后如何处理返回值。
+     *
+     * 2.ProceedingJoinPoint 是 JoinPoint 的增强版，专门用于 @Around。
+     *
+     * 它除了可以获取方法参数、签名、目标对象以外，还可以调用：joinPoint.proceed();
+     *
+     * 也就是手动执行目标方法。
      *
      * @param joinPoint 切入点
      * @param authCheck 权限校验注解

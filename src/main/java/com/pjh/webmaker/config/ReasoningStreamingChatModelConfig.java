@@ -2,13 +2,15 @@ package com.pjh.webmaker.config;
 
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
+import jakarta.annotation.Resource;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Scope;
 
 @Configuration
-@ConfigurationProperties("langchain4j.open-ai.streaming-chat-model")
+@ConfigurationProperties(prefix = "langchain4j.open-ai.reasoning-streaming-chat-model")
 @Data
 public class ReasoningStreamingChatModelConfig {
 
@@ -16,23 +18,30 @@ public class ReasoningStreamingChatModelConfig {
 
     private String apiKey;
 
+    private String modelName;
+
+    private Integer maxTokens;
+
+    private Double temperature;
+
+    private Boolean logRequests = false;
+
+    private Boolean logResponses = false;
+
+    /**
+     * 推理流式模型（用于 Vue 项目生成，带工具调用）
+     */
     @Bean
-    public StreamingChatModel reasoningStreamingChatModel() {
-        // 测试时启动正常对话模型
-        final String modelName = "deepseek-chat";
-        final int maxTokens=8192;
-//        // 正式环境下启动深度思考模型
-//        final String modelName = "deepseek-reasoner";
-//        final int maxTokens=32768;
-        return OpenAiStreamingChatModel
-                .builder()
-                .baseUrl(baseUrl)
+    @Scope("prototype")
+    public StreamingChatModel reasoningStreamingChatModelPrototype() {
+        return OpenAiStreamingChatModel.builder()
                 .apiKey(apiKey)
+                .baseUrl(baseUrl)
                 .modelName(modelName)
                 .maxTokens(maxTokens)
-                .logRequests(true)
-                .logResponses(true)
+                .temperature(temperature)
+                .logRequests(logRequests)
+                .logResponses(logResponses)
                 .build();
     }
-
 }

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { watch, onMounted, onBeforeUnmount, ref } from 'vue'
 import { tryInjectPreviewBridge, postEditModeToIframe, createPreviewSelectionListener } from '@/utils/previewVisualEditor'
+import { isIframeContentServerErrorPage } from '@/utils/previewUrlHealth'
+import type { PreviewSelectedPayload } from '@/utils/previewVisualEditor'
 
 const props = withDefaults(
   defineProps<{
@@ -15,6 +17,8 @@ const emit = defineEmits<{
   (e: 'select', payload: PreviewSelectedPayload): void
   /** 是否成功向 iframe 注入桥接脚本（跨域时为 false） */
   (e: 'bridge-ready', ok: boolean): void
+  /** 加载内容为 Spring 错误/404 等占位页时（同源可读 document 时） */
+  (e: 'preview-broken'): void
 }>()
 
 const iframeRef = ref<HTMLIFrameElement | null>(null)
@@ -25,6 +29,12 @@ let removeListener: (() => void) | null = null
 function onIframeLoad() {
   const el = iframeRef.value
   if (!el) return
+  if (isIframeContentServerErrorPage(el.contentDocument ?? null)) {
+    emit('preview-broken')
+    bridgeInjectOk.value = false
+    emit('bridge-ready', false)
+    return
+  }
   const ok = tryInjectPreviewBridge(el)
   bridgeInjectOk.value = ok
   emit('bridge-ready', ok)

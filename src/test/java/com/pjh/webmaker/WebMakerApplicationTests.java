@@ -5,10 +5,15 @@ import com.pjh.webmaker.ai.*;
 import com.pjh.webmaker.ai.tools.ImageSearchTool;
 import com.pjh.webmaker.ai.tools.MermaidDiagramTool;
 import com.pjh.webmaker.ai.tools.UndrawIllustrationTool;
+import com.pjh.webmaker.common.BaseResponse;
+import com.pjh.webmaker.common.ResultUtils;
 import com.pjh.webmaker.core.AiCodeGeneratorFacade;
+import com.pjh.webmaker.exception.BusinessException;
 import com.pjh.webmaker.model.entity.ImageResource;
 import com.pjh.webmaker.model.enums.CodeGenTypeEnum;
 import com.pjh.webmaker.model.enums.ImageCategoryEnum;
+import com.pjh.webmaker.ratelimiter.annotation.RateLimit;
+import com.pjh.webmaker.ratelimiter.config.RedissonConfig;
 import com.pjh.webmaker.util.WebScreenshotUtils;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +23,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -200,6 +208,56 @@ class WebMakerApplicationTests {
         assertEquals(description, firstDiagram.getDescription());
         assertNotNull(firstDiagram.getUrl());
         System.out.println("生成了架构图: " + firstDiagram.getUrl());
+    }
+
+
+
+    @Resource
+    private RateLimitTestService rateLimitTestService;
+
+    @Test
+    void testRateLimit() throws InterruptedException {
+        int requestCount = 20;
+
+        AtomicInteger successCount = new AtomicInteger();
+        AtomicInteger limitedCount = new AtomicInteger();
+        AtomicInteger errorCount = new AtomicInteger();
+
+        CountDownLatch startLatch = new CountDownLatch(1);
+        CountDownLatch finishLatch = new CountDownLatch(requestCount);
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < requestCount; i++) {
+                int index = i;
+
+                executor.submit(() -> {
+                    try {
+                        startLatch.await();
+
+                        rateLimitTestService.testRateLimit();
+
+                        successCount.incrementAndGet();
+                        System.out.println("request-" + index + " success");
+                    } catch (BusinessException e) {
+                        limitedCount.incrementAndGet();
+                        System.out.println("request-" + index + " limited: " + e.getMessage());
+                    } catch (Exception e) {
+                        errorCount.incrementAndGet();
+                        System.out.println("request-" + index + " error: " + e.getMessage());
+                    } finally {
+                        finishLatch.countDown();
+                    }
+                });
+            }
+
+            startLatch.countDown();
+            finishLatch.await();
+        }
+
+        System.out.println("========== 测试结果 ==========");
+        System.out.println("成功次数: " + successCount.get());
+        System.out.println("限流次数: " + limitedCount.get());
+        System.out.println("异常次数: " + errorCount.get());
     }
 
 

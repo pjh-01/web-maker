@@ -6,9 +6,12 @@ import { DownOutlined, DownloadOutlined, EditOutlined } from '@ant-design/icons-
 import { getAppVoById, deployApp, deleteApp, deleteAppAdmin, downloadAppSourceCode } from '@/api/appController'
 import AppChatPanel from '@/components/AppChatPanel.vue'
 import AppWebPreview from '@/components/AppWebPreview.vue'
+import PreviewGenerationWait from '@/components/PreviewGenerationWait.vue'
+import PreviewGenerationError from '@/components/PreviewGenerationError.vue'
 import { routeParamAsString } from '@/utils/routeParams'
 import { API_BASE_URL } from '@/config/apiBase'
-import { buildPreviewIframeUrl } from '@/config/previewIframeUrl'
+import { resolvePreviewIframeUrl } from '@/config/previewIframeUrl'
+import { isPreviewUrlBroken } from '@/utils/previewUrlHealth'
 import type { PreviewSelectedPayload } from '@/utils/previewVisualEditor'
 import { useLoginUserStore } from '@/stores/loginUser'
 import { resolveUserAvatarUrl } from '@/utils/userAvatarUrl'
@@ -39,6 +42,19 @@ const previewPreparing = ref(false)
 const previewRefreshKey = ref(0)
 /** 应用信息悬浮层显隐 */
 const infoPopoverOpen = ref(false)
+
+/** 已解析到预览 URL 后，校验收内容是否为有效页面（非 Whitelabel 等） */
+const previewVerifying = ref(false)
+/** 校验失败或 iframe 内检测到错误页，展示错误占位 */
+const previewLoadError = ref(false)
+
+/** 右侧占位：流式 / 准备 / 校验 URL / 静候 */
+const previewWaitPhase = computed<'streaming' | 'preparing' | 'verifying' | 'idle'>(() => {
+  if (isStreaming.value) return 'streaming'
+  if (previewPreparing.value) return 'preparing'
+  if (previewVerifying.value) return 'verifying'
+  return 'idle'
+})
 
 async function fetchAppInfo() {
   if (!appId) return
@@ -131,23 +147,66 @@ watch(
   { immediate: true },
 )
 
-/**
- * iframe 预览地址；开发环境经 Vite 同源代理以便注入可视化编辑脚本（previewVisualEditor.ts）
- */
-const previewUrl = computed(() => {
-  if (!appId) return ''
-  if (isStreaming.value) return ''
-  if (previewPreparing.value) return ''
-  if (!previewUnlockedByHistory.value && !previewUnlockedByStream.value) return ''
-  const codeGenType = appInfo.value?.codeGenType?.trim() || 'html'
-  return buildPreviewIframeUrl(appId, codeGenType, previewRefreshKey.value)
-})
+/** iframe 预览地址（vue_project 会异步探测 dist 是否存在，失败则回退根 index.html） */
+const previewUrl = ref('')
+
+let previewResolveSeq = 0
+watch(
+  () => [
+    appId,
+    appInfo.value?.codeGenType,
+    previewRefreshKey.value,
+    isStreaming.value,
+    previewPreparing.value,
+    previewUnlockedByHistory.value,
+    previewUnlockedByStream.value,
+  ],
+  async () => {
+    if (!appId) {
+      previewUrl.value = ''
+      previewLoadError.value = false
+      previewVerifying.value = false
+      return
+    }
+    if (isStreaming.value) {
+      previewUrl.value = ''
+      previewLoadError.value = false
+      previewVerifying.value = false
+      return
+    }
+    if (previewPreparing.value) {
+      previewUrl.value = ''
+      previewLoadError.value = false
+      previewVerifying.value = false
+      return
+    }
+    if (!previewUnlockedByHistory.value && !previewUnlockedByStream.value) {
+      previewUrl.value = ''
+      previewLoadError.value = false
+      previewVerifying.value = false
+      return
+    }
+    const seq = ++previewResolveSeq
+    const codeGenType = appInfo.value?.codeGenType?.trim() || 'html'
+    const u = await resolvePreviewIframeUrl(appId, codeGenType, previewRefreshKey.value)
+    if (seq !== previewResolveSeq) return
+    previewUrl.value = u
+    previewLoadError.value = false
+    previewVerifying.value = true
+    const bad = await isPreviewUrlBroken(u)
+    if (seq !== previewResolveSeq) return
+    previewVerifying.value = false
+    previewLoadError.value = bad
+  },
+  { immediate: true, flush: 'post' },
+)
 
 watch(
   previewUrl,
   (u) => {
     previewBridgeOk.value = false
     if (!u) {
+      previewLoadError.value = false
       previewEditMode.value = false
       previewSelectedElement.value = null
     }
@@ -155,8 +214,15 @@ watch(
   { immediate: true },
 )
 
+function onPreviewBroken() {
+  previewLoadError.value = true
+  previewBridgeOk.value = false
+  previewEditMode.value = false
+  previewSelectedElement.value = null
+}
+
 function togglePreviewEdit() {
-  if (!previewUrl.value) {
+  if (!previewUrl.value || previewLoadError.value) {
     antdMessage.warning('预览就绪后可使用可视化编辑')
     return
   }
@@ -369,7 +435,7 @@ async function handleDownloadSource() {
               size="large"
               class="btn-preview-edit"
               :type="previewEditMode ? 'primary' : 'default'"
-              :disabled="!appId || !previewUrl || !canChat"
+              :disabled="!appId || !previewUrl || previewLoadError || previewVerifying || !canChat"
               @click="togglePreviewEdit"
             >
               <EditOutlined />
@@ -419,18 +485,13 @@ async function handleDownloadSource() {
             <span class="preview-label-dot" />
             生成后的网页展示
           </div>
-          <div v-if="!previewUrl" class="preview-placeholder">
-            <a-spin
-              v-if="isStreaming || previewPreparing"
-              size="large"
-              :tip="isStreaming ? 'AI 正在生成，请稍候…' : '正在准备预览，请稍候…'"
-            >
-              <div class="spin-placeholder" />
-            </a-spin>
-            <template v-else>
-              <div class="ph-title">预览尚未就绪</div>
-              <p class="ph-desc">流式生成结束后，将自动在此处展示生成页面</p>
-            </template>
+          <div v-if="!previewUrl || previewVerifying" class="preview-placeholder">
+            <PreviewGenerationWait :phase="previewWaitPhase" />
+          </div>
+          <div v-else-if="previewLoadError" class="preview-placeholder">
+            <PreviewGenerationError
+              :hint-build="(appInfo?.codeGenType || '').trim() === 'vue_project'"
+            />
           </div>
           <AppWebPreview
             v-else
@@ -439,6 +500,7 @@ async function handleDownloadSource() {
             :edit-mode="previewEditMode && !!previewUrl"
             @select="onPreviewElementSelect"
             @bridge-ready="onPreviewBridgeReady"
+            @preview-broken="onPreviewBroken"
           />
         </div>
       </div>
@@ -780,34 +842,9 @@ async function handleDownloadSource() {
 
 .preview-placeholder {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 32px 24px;
-  text-align: center;
-  color: #64748b;
-}
-
-.ph-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: #334155;
-  margin-bottom: 8px;
-  font-family: 'Noto Sans SC', sans-serif;
-}
-
-.ph-desc {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.65;
-  max-width: 280px;
-  color: #64748b;
-}
-
-.spin-placeholder {
-  min-height: 120px;
-  width: 100%;
 }
 
 /* 悬浮窗内容（结构在 Popover slot 内，用深度选择器配合 overlay class） */

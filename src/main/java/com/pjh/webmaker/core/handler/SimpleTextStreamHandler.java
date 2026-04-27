@@ -19,6 +19,8 @@ import reactor.core.publisher.Flux;
 @Component
 public class SimpleTextStreamHandler {
 
+    private static final String GUARDRAIL_MESSAGE_PREFIX = "输入安全护轨已触发：";
+
     @Resource
     private ChatHistoryService chatHistoryService;
 
@@ -36,7 +38,9 @@ public class SimpleTextStreamHandler {
                 .doOnComplete(() -> {
                     String aiMessage = aiReplyBuilder.toString();
                     if (StrUtil.isNotBlank(aiMessage)) {
-                        boolean saveAiMessageResult = chatHistoryService.saveAiMessage(appId, loginUser, aiMessage);
+                        boolean saveAiMessageResult = aiMessage.startsWith(GUARDRAIL_MESSAGE_PREFIX)
+                                ? chatHistoryService.saveAiErrorMessage(appId, loginUser, aiMessage)
+                                : chatHistoryService.saveAiMessage(appId, loginUser, aiMessage);
                         ThrowUtils.throwIf(!saveAiMessageResult, ErrorCode.OPERATION_ERROR, "保存 AI 消息失败");
                     }
                 })

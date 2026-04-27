@@ -8,6 +8,8 @@ import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.pjh.webmaker.ai.AiCodeGenTypeRoutingService;
+import com.pjh.webmaker.ai.AiCodeGenTypeRoutingServiceFactory;
+import com.pjh.webmaker.ai.AiCodeGeneratorServiceFactory;
 import com.pjh.webmaker.constant.AppConstant;
 import com.pjh.webmaker.core.AiCodeGeneratorFacade;
 import com.pjh.webmaker.core.handler.StreamHandlerExecutor;
@@ -58,7 +60,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
     private StreamHandlerExecutor streamHandlerExecutor;
 
     @Resource
-    private AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService;
+    private AiCodeGenTypeRoutingServiceFactory aiCodeGenTypeRoutingServiceFactory;
 
     @Override
     public Long createApp(AppAddRequest appAddRequest,User loginUser) {
@@ -71,9 +73,9 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         // 默认应用名称为初始化 prompt 的前 10 个字符
         app.setAppName(initPrompt.substring(0, Math.min(10, initPrompt.length())));
         app.setUserId(loginUser.getId());
-//        // 让大模型根据需求的复杂度生成合适的CodeGenTypeEnum类型，其实有点不准，关了还是，默认vue吧
-//        CodeGenTypeEnum codeGenTypeEnum = aiCodeGenTypeRoutingService.selectCodeGenTypeEnum(initPrompt);
-        CodeGenTypeEnum codeGenTypeEnum = CodeGenTypeEnum.VUE_PROJECT;
+        // 让大模型根据需求的复杂度生成合适的CodeGenTypeEnum类型，其实有点不准
+        AiCodeGenTypeRoutingService routingService = aiCodeGenTypeRoutingServiceFactory.createAiCodeGenTypeEnumService();
+        CodeGenTypeEnum codeGenTypeEnum = routingService.selectCodeGenTypeEnum(initPrompt);
         app.setCodeGenType(codeGenTypeEnum.getValue());
         boolean result = this.save(app);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);

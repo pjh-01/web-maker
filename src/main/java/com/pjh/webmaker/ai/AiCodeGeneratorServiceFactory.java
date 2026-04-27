@@ -2,12 +2,12 @@ package com.pjh.webmaker.ai;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.LoadingCache;
-import com.jfinal.template.stat.ast.Switch;
 import cn.hutool.core.io.resource.ResourceUtil;
+import com.pjh.webmaker.ai.guardrail.PromptSafetyInputGuardrail;
 import com.pjh.webmaker.ai.tools.*;
 import com.pjh.webmaker.model.enums.CodeGenTypeEnum;
 import com.pjh.webmaker.service.ChatHistoryService;
+import com.pjh.webmaker.util.SpringContextUtil;
 import dev.langchain4j.community.store.memory.chat.redis.RedisChatMemoryStore;
 import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
@@ -55,23 +55,25 @@ public class AiCodeGeneratorServiceFactory {
 
     private static final String IMAGE_COLLECTION_SYSTEM_PROMPT_PATH = "prompt/image-collection-system-prompt.txt";
 
-
-    // langchain4j在AutoConfig.class中为流式模型配置的Bean名称叫openAiStreamingChatModel
-    // 原本是@Resource
-    //    private StreamingChatModel streamingChatModel;
-    // 而@Resource优先按名字匹配，如果依然叫streamingChatModel的话，由于有多个StreamingChatModel类，spring会匹配不上名字，无法注入Bean报错
-    // 原来只有一个时，为什么名字写错也行呢？
-    // 1.Spring 先按名字找 streamingChatModel
-    // 2.没找到同名 Bean
-    // 3.再按类型找 StreamingChatModel
-    // 4.当时容器里 只有一个 StreamingChatModel 类型 Bean,所以它就把那个唯一候选者注入进来了
-    //------------------------------------------------------------------------------------------
-    // 由于src/main/java引入了dev.langchain4j，openAiStreamingChatModel会有多个定义，devtool会不知道注入哪个导致springboot启动失败（即使两个类同名）
-    @Resource
-    private StreamingChatModel openAiStreamingChatModel;
-
-    @Resource
-    private StreamingChatModel reasoningStreamingChatModel;
+//    // 因为我要使用多例模式，所以需要注释这段单例模式注入代码。为什么不删了呢？舍不得下面的经验
+//
+//
+//    // langchain4j在AutoConfig.class中为流式模型配置的Bean名称叫openAiStreamingChatModel
+//    // 原本是@Resource
+//    //    private StreamingChatModel streamingChatModel;
+//    // 而@Resource优先按名字匹配，如果依然叫streamingChatModel的话，由于有多个StreamingChatModel类，spring会匹配不上名字，无法注入Bean报错
+//    // 原来只有一个时，为什么名字写错也行呢？
+//    // 1.Spring 先按名字找 streamingChatModel
+//    // 2.没找到同名 Bean
+//    // 3.再按类型找 StreamingChatModel
+//    // 4.当时容器里 只有一个 StreamingChatModel 类型 Bean,所以它就把那个唯一候选者注入进来了
+//    //------------------------------------------------------------------------------------------
+//    // 由于src/main/java引入了dev.langchain4j，openAiStreamingChatModel会有多个定义，devtool会不知道注入哪个导致springboot启动失败（即使两个类同名）
+//    @Resource
+//    private StreamingChatModel openAiStreamingChatModel;
+//
+//    @Resource
+//    private StreamingChatModel reasoningStreamingChatModel;
 
     @Resource
     private RedisChatMemoryStore redisChatMemoryStore;
@@ -154,21 +156,31 @@ public class AiCodeGeneratorServiceFactory {
         chatHistoryService.loadChatHistoryToMemory(appId, memory, 200);
         // AiServices 是 Spring AI/LangChain4j 的工具类，核心作用是根据自定义接口 + AI 模型，自动生成接口实现类，简化 AI 能力集成
         return switch (codeGenTypeEnum) {
-            case HTML, MULTI_FILE -> AiServices.builder(AiCodeGeneratorService.class)
-                    .streamingChatModel(openAiStreamingChatModel)
-                    .systemMessageProvider(memoryId -> systemPrompt)
-                    .chatMemory(memory)// 每个对话记忆窗口最多保留 xx 条消息,接口不指定memoryId，使用chatMemory方法即可
-                    .build();
-            case VUE_PROJECT -> AiServices.builder(AiCodeGeneratorService.class)
-                    .streamingChatModel(reasoningStreamingChatModel)
-                    .systemMessageProvider(memoryId -> systemPrompt)
-                    .chatMemoryProvider(memoryId -> memory) // 每个对话记忆窗口最多保留 xx 条消息，接口使用memoryId注解，工厂类就必须要提供memoryProvider了，否则会报错：No MemoryProvider found for memoryId: 1，所以这里使用chatMemory方法提供记忆
-                    .tools(toolManager.getAllTools()) //赋予LLM工具调用能力,tools参数要求接收数组，而不是list集合
-                    // hallucinatedToolNameStrategy全名“幻觉工具名称策略”，配置了找不到工具的情况，可以告诉LLM找不到工具，让框架帮忙解决LLM的幻觉
-                    .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
-                            toolExecutionRequest, "Error : there is no tools called" + toolExecutionRequest.name()
-                    ))
-                    .build();
+            case HTML, MULTI_FILE -> {
+                // 使用spring的多例模式解决AI回复的并发问题——普通流式模型
+                StreamingChatModel streamingChatModel = SpringContextUtil.getBean("streamingChatModelPrototype", StreamingChatModel.class);
+                yield AiServices.builder(AiCodeGeneratorService.class)
+                        .streamingChatModel(streamingChatModel)
+                        .systemMessageProvider(memoryId -> systemPrompt)
+                        .chatMemory(memory)// 每个对话记忆窗口最多保留 xx 条消息,接口不指定memoryId，使用chatMemory方法即可
+                        .inputGuardrails(new PromptSafetyInputGuardrail()) // 添加输入安全防护，保护AI不被恶意输入攻击
+                        .build();
+            }
+            case VUE_PROJECT -> {
+                // 使用spring的多例模式解决AI回复的并发问题
+                StreamingChatModel reasoningStreamingChatModel = SpringContextUtil.getBean("reasoningStreamingChatModelPrototype", StreamingChatModel.class);
+                yield AiServices.builder(AiCodeGeneratorService.class)
+                        .streamingChatModel(reasoningStreamingChatModel)
+                        .systemMessageProvider(memoryId -> systemPrompt)
+                        .chatMemoryProvider(memoryId -> memory) // 每个对话记忆窗口最多保留 xx 条消息，接口使用memoryId注解，工厂类就必须要提供memoryProvider了，否则会报错：No MemoryProvider found for memoryId: 1，所以这里使用chatMemory方法提供记忆
+                        .tools(toolManager.getAllTools()) //赋予LLM工具调用能力,tools参数要求接收数组，而不是list集合
+                        // hallucinatedToolNameStrategy全名“幻觉工具名称策略”，配置了找不到工具的情况，可以告诉LLM找不到工具，让框架帮忙解决LLM的幻觉
+                        .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
+                                toolExecutionRequest, "Error : there is no tools called" + toolExecutionRequest.name()
+                        ))
+                        .inputGuardrails(new PromptSafetyInputGuardrail()) // 添加输入安全防护，保护AI不被恶意输入攻击
+                        .build();
+            }
         };
     }
 

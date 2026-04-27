@@ -29,6 +29,8 @@ import java.util.Set;
 @Component
 public class JsonMessageStreamHandler {
 
+    private static final String GUARDRAIL_MESSAGE_PREFIX = "输入安全护轨已触发：";
+
     @Resource
     private ChatHistoryService chatHistoryService;
 
@@ -55,6 +57,7 @@ public class JsonMessageStreamHandler {
     public Flux<String> handle(Flux<String> originalFlux, Long appId, User loginUser) {
         StringBuilder chatHistoryBuilder = new StringBuilder();
         Set<String> toolsSet = new HashSet<>();
+        boolean[] guardrailTriggered = new boolean[1];
         return originalFlux
                 // doOnNext是一个旁路操作，只能接收一个元素，做点事，但不返回新元素，而map是一个转换操作，可以接收一个元素，做点事，并返回一个新元素
                 // 在SimpleTextStreamHandler中，AI回复的每个片段都是纯文本，直接拼接到一起就行了，所以用doOnNext；
@@ -62,12 +65,15 @@ public class JsonMessageStreamHandler {
                 //
                 // doOnNext：看看、记一下、顺手处理一下，但流里还是原来的值。
                 // map：把旧值变成新值。
-                .map(chunk -> handleJsonMessageChunk(chunk, chatHistoryBuilder, toolsSet))
+                .map(chunk -> handleJsonMessageChunk(chunk, chatHistoryBuilder, toolsSet, guardrailTriggered))
                 .filter(StrUtil::isNotEmpty)
                 .doOnComplete(() -> {
                     String aiMessage = chatHistoryBuilder.toString();
                     if (StrUtil.isNotBlank(aiMessage)) {
-                        boolean saveAiMessageResult = chatHistoryService.saveAiMessage(appId, loginUser, aiMessage);
+                        boolean saveResult = (guardrailTriggered[0] || aiMessage.startsWith(GUARDRAIL_MESSAGE_PREFIX))
+                                ? chatHistoryService.saveAiErrorMessage(appId, loginUser, aiMessage)
+                                : chatHistoryService.saveAiMessage(appId, loginUser, aiMessage);
+                        boolean saveAiMessageResult = saveResult;
                         ThrowUtils.throwIf(!saveAiMessageResult, ErrorCode.OPERATION_ERROR, "保存 AI 消息失败");
                     }
                     // 异步构建vue项目
@@ -87,7 +93,8 @@ public class JsonMessageStreamHandler {
     /**
      * 解析并收集 TokenStream 数据
      */
-    private String handleJsonMessageChunk(String chunk, StringBuilder chatHistoryBuilder, Set<String> toolsSet) {
+    private String handleJsonMessageChunk(String chunk, StringBuilder chatHistoryBuilder, Set<String> toolsSet,
+                                          boolean[] guardrailTriggered) {
         // 解析 JSON
         StreamMessage streamMessage = JSONUtil.toBean(chunk, StreamMessage.class);
         StreamMessageTypeEnum typeEnum = StreamMessageTypeEnum.getEnumByValue(streamMessage.getType());
@@ -100,6 +107,13 @@ public class JsonMessageStreamHandler {
                 AiResponseMessage aiMessage = JSONUtil.toBean(chunk, AiResponseMessage.class);
                 String data = aiMessage.getData();
                 // 直接拼接响应
+                chatHistoryBuilder.append(data);
+                return data;
+            }
+            case GUARDRAIL_TRIGGERED -> {
+                GuardrailTriggeredMessage guardrailTriggeredMessage = JSONUtil.toBean(chunk, GuardrailTriggeredMessage.class);
+                String data = guardrailTriggeredMessage.getData();
+                guardrailTriggered[0] = true;
                 chatHistoryBuilder.append(data);
                 return data;
             }

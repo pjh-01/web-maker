@@ -18,6 +18,8 @@ import com.pjh.webmaker.model.entity.App;
 import com.pjh.webmaker.model.entity.User;
 import com.pjh.webmaker.model.enums.CodeGenTypeEnum;
 import com.pjh.webmaker.model.vo.AppVO;
+import com.pjh.webmaker.ratelimiter.annotation.RateLimit;
+import com.pjh.webmaker.ratelimiter.enums.RateLimitType;
 import com.pjh.webmaker.service.AppService;
 import com.pjh.webmaker.service.ProjectDownloadService;
 import com.pjh.webmaker.service.UserService;
@@ -25,6 +27,7 @@ import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
@@ -70,6 +73,7 @@ public class AppController {
      * ——Flux 是 Project Reactor 框架（Spring WebFlux 默认使用）里的核心类，表示 0 到 N 个元素的异步序列，可以理解为管道
      * AI 每生成一个词 / 一段代码，就会从这个管道里流出来一个 String
      */
+    @RateLimit(rate = 3, rateInterval = 1, limitType = RateLimitType.USER, message = "请求过于频繁，请稍后再试")
     @GetMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam String userMessage,
                                                        @RequestParam Long appId,
@@ -220,7 +224,40 @@ public class AppController {
 
     /**
      * 分页查询精选的应用列表（支持根据名称查询，每页最多 20 个）
+     * 缓存“精选应用分页查询”的返回结果：
+     * 1.value = "good_app_page"不等于存储"good_app_page"这个字符串，而是开辟一个缓存分组，分组的名字叫"good_app_page"。里面存储的是函数返回结果。
+     * 2.缓存 key 由 CacheKeyUtils.generateKey(appQueryRequest) 生成，是一个哈希值
+     * 3.表示只有查询前 10 页时才使用缓存，超过 10 页的查询不使用缓存，直接查询数据库。因为一般用户不会翻到10页以后的精选，这是实际情况决定的。
+     * <p>
+     * 例如实际上redis存的是：
+     * key：good_app_page::91faab17c7774aa9ff542bbbf7bbb851
+     * value：Page<AppVO>对象Java 原生序列化后的 Redis 缓存值
+     * <p>
+     * 经测试：
+     * 不缓存的请求时间：~20ms
+     * 缓存的请求时间： ~8ms
+     *
+     * @Cacheable的完整工作流程：
+     * @EnableCaching ↓
+     * 开启 Spring 缓存代理机制
+     * ↓
+     * 扫描 @Cacheable / @CachePut / @CacheEvict
+     * ↓
+     * 方法调用时进入 CacheInterceptor
+     * ↓
+     * 根据注解里的 value/cacheNames 找 Cache
+     * ↓
+     * 通过 CacheManager 获取具体缓存对象
+     * ↓
+     * 执行 get / put / evict
+     * ↓
+     * 真正读写 Redis
      */
+    @Cacheable(
+            value = "good_app_page",
+            key = "T(com.pjh.webmaker.util.CacheKeyUtil).generateCacheKey(#appQueryRequest)",
+            condition = "#appQueryRequest.pageNum <= 10"
+    )
     @PostMapping("/list/page/vo/featured")
     public BaseResponse<Page<AppVO>> listFeaturedAppVOByPage(@RequestBody AppQueryRequest appQueryRequest) {
         ThrowUtils.throwIf(appQueryRequest == null, ErrorCode.PARAMS_ERROR);
