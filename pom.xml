@@ -135,6 +135,27 @@
             <artifactId>redisson</artifactId>
             <version>3.50.0</version>
         </dependency>
+<!--        1)spring-boot-starter&#45;&#45;actuator:Actuator提供生产就绪的监控基础设施，暴露各种管理和监控端点。它是应用-->
+<!--        与外部监控系统交互的窗口，但本身不负责指标数据的收集。-->
+<!--        2)micrometer&#45;&#45;core:Micrometer是真正的指标收集引擎，负责收集VM、HTTP、数据库等各种指标数据。它-->
+<!--        提供统一的API让开发者可以创建自定义指标（类似于一个门面），是整个监控体系的数据生产者。-->
+<!--        3)micrometer-registry-prometheus:Prometheus Registry专门负责将Micrometer收集的指标数据转换为Prom-->
+<!--        etheus格式。它创建/actuator/)prometheus端点，让Prometheus服务器可以直接拉取标准格式的监控数据。-->
+<!--        Prometheus可以定期访问/actuator/.prometheus端点拉取指标数据，实现对Spring Boot应用的持续监控和告-->
+<!--        警。-->
+<!--        总结一下作用：-->
+<!--        ·spring-boot-starter-.actuator=端点提供者（开门的）-->
+<!--        ·micrometer-.core=数据收集者（干活的）-->
+<!--        ·micrometer-registry&#45;&#45;prometheus=格式转换者（翻译的）-->
+<!--        ·Prometheus=数据拉取者（消费的）-->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
 
 
 

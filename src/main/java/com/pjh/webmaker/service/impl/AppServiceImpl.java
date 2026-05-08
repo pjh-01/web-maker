@@ -24,6 +24,8 @@ import com.pjh.webmaker.model.entity.User;
 import com.pjh.webmaker.model.enums.CodeGenTypeEnum;
 import com.pjh.webmaker.model.vo.AppVO;
 import com.pjh.webmaker.model.vo.UserVO;
+import com.pjh.webmaker.monitor.MonitorContext;
+import com.pjh.webmaker.monitor.MonitorContextHolder;
 import com.pjh.webmaker.service.AppService;
 import com.pjh.webmaker.service.ChatHistoryService;
 import com.pjh.webmaker.service.UserService;
@@ -167,11 +169,21 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         }
         boolean saveUserMessageResult = chatHistoryService.saveUserMessage(appId, loginUser, userMessage);
         ThrowUtils.throwIf(!saveUserMessageResult, ErrorCode.OPERATION_ERROR, "保存用户消息失败");
+        // 添加性能监控，设置监控上下文
         String codeGenType = app.getCodeGenType();
         CodeGenTypeEnum codeGenTypeEnum = CodeGenTypeEnum.getEnumByValue(codeGenType);
-        Flux<String> originalFlux = aiCodeGeneratorFacade.generateAndSaveCodeStream(userMessage, codeGenTypeEnum, appId);
-        assert codeGenTypeEnum != null;
-        return streamHandlerExecutor.execute(originalFlux, appId, loginUser, codeGenTypeEnum);
+        // 调用LLM进行对话
+        return Flux.defer(() -> {
+            MonitorContextHolder.setContext(MonitorContext.builder()
+                    .userId(String.valueOf(loginUser.getId()))
+                    .appId(String.valueOf(appId))
+                    .build());
+            Flux<String> originalFlux = aiCodeGeneratorFacade.generateAndSaveCodeStream(userMessage, codeGenTypeEnum, appId);
+            assert codeGenTypeEnum != null;
+            return streamHandlerExecutor.execute(originalFlux, appId, loginUser, codeGenTypeEnum)
+                    .doFinally(signalType -> MonitorContextHolder.clearContext());
+                    // 无论正常完成还是异常结束，都清理监控上下文，避免内存泄漏
+        });
     }
 
     @Override

@@ -94,3 +94,14 @@ langchain4j:
 pexels:
   api-key: orxZgk7pFgsGVKrQLolZzS1viB7h4BwB3t4paZeQBj8SQ3YtXNoDLccJ
 
+#grafana+prometheus对系统进行监控，添加Actuator配置，暴露监控端口
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always
+
+

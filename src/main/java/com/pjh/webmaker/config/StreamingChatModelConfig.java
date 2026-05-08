@@ -1,12 +1,16 @@
 package com.pjh.webmaker.config;
 
+import com.pjh.webmaker.monitor.AiModelMonitorListener;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
+import jakarta.annotation.Resource;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Scope;
+
+import java.util.List;
 
 @Configuration
 @ConfigurationProperties(prefix = "langchain4j.open-ai.streaming-chat-model")
@@ -27,6 +31,9 @@ public class StreamingChatModelConfig {
 
     private boolean logResponses;
 
+    @Resource
+    private AiModelMonitorListener aiModelMonitorListener;
+
     /**
      * @Scope("prototype") 代表每次调用 streamingChatModelPrototype 方法都会创建一个新的 StreamingChatModel 实例。
      * 即对应多例模式，因为当用户并发请求AI时，由于本来的model是通过spring默认的单例模式注入的，就会导致后一个用户必须等待前一个用户AI回复完成后才能进行AI回复
@@ -44,6 +51,7 @@ public class StreamingChatModelConfig {
                 .temperature(temperature)
                 .logRequests(logRequests)
                 .logResponses(logResponses)
+                .listeners(List.of(aiModelMonitorListener))
                 .build();
     }
 }
