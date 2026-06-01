@@ -93,7 +93,10 @@ async function scrollToBottom() {
 
 function buildSseUrl(userMessage: string) {
   const base = API_BASE_URL.endsWith('/') ? API_BASE_URL : `${API_BASE_URL}/`
-  const url = new URL('app/chat', base)
+  const resolvedBase = /^https?:\/\//i.test(base)
+    ? base
+    : new URL(base, window.location.origin).toString()
+  const url = new URL('app/chat', resolvedBase)
   url.searchParams.set('appId', String(props.appId))
   url.searchParams.set('userMessage', userMessage)
   return url.toString()

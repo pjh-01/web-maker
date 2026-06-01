@@ -1,8 +1,4 @@
-/**
- * 独立部署站点根地址（与后端 AppConstant.CODE_DEPLOY_HOST 一致）。
- * 注意：与生成预览 URL（code_output/.../index.html）不是同一套地址。
- */
-export const DEPLOY_SITE_ORIGIN = 'http://localhost'
+import { DEPLOY_SITE_ORIGIN } from '@/config/runtimeEnv'
 
 /** deployKey 是否存在有效值（非 null/空串） */
 export function hasValidDeployKey(key?: string | null): boolean {

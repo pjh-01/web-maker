@@ -21,7 +21,6 @@ spring:
     redis:
       host: localhost
       port: 6379
-      password:
 #      redis中的kv默认过期时间，单位秒，3600秒=1小时，0表示永不过期
 #      ttl并不是redis的官方参数，而是我们自己定义的，所以在configuration类中需要读取这个参数来设置redisTemplate的默认过期时间
       ttl: 3600
@@ -103,5 +102,10 @@ management:
   endpoint:
     health:
       show-details: always
+
+webmaker:
+  deploy:
+    host: http://localhost
+    root-dir: ${user.dir}/src/main/resources/static/code_deploy
 
 

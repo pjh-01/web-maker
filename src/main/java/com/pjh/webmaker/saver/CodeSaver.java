@@ -14,8 +14,6 @@ public interface CodeSaver<T> {
 
     // 文件保存根目录
     // System.getProperty("user.dir") 是 Java 提供的系统属性获取方法，返回当前 Java 程序的工作目录，即web-maker
-    static final String FILE_SAVE_ROOT_DIR = AppConstant.CODE_OUTPUT_ROOT_DIR;
-
     File saveCode(T t, Long appId);
 
     /**
@@ -33,7 +31,7 @@ public interface CodeSaver<T> {
         ThrowUtils.throwIf(appId == null, ErrorCode.NOT_FOUND_ERROR, "应用ID不能为空");
 
         String uniqueDirName = StrUtil.format("{}_{}", bizType, appId);
-        String dirPath = FILE_SAVE_ROOT_DIR + File.separator + uniqueDirName;
+        String dirPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + uniqueDirName;
         FileUtil.mkdir(dirPath);
         return dirPath;
     }

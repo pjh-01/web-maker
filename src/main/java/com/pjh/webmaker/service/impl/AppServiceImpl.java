@@ -34,6 +34,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
@@ -63,6 +64,12 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
     @Resource
     private AiCodeGenTypeRoutingServiceFactory aiCodeGenTypeRoutingServiceFactory;
+
+    @Value("${webmaker.deploy.host:http://localhost}")
+    private String codeDeployHost;
+
+    @Value("${webmaker.deploy.root-dir:${user.dir}/src/main/resources/static/code_deploy}")
+    private String codeDeployRootDir;
 
     @Override
     public Long createApp(AppAddRequest appAddRequest,User loginUser) {
@@ -201,7 +208,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         String sourceDirPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + sourceDirName;
         File outputFile = new File(sourceDirPath);
         ThrowUtils.throwIf(!outputFile.exists(), ErrorCode.NOT_FOUND_ERROR, "部署文件不存在，请先生成应用");
-        String deployDirPath = AppConstant.CODE_DEPLOY_ROOT_DIR + File.separator + deployKey;
+        String deployDirPath = codeDeployRootDir + File.separator + deployKey;
         File deployFile = new File(deployDirPath);
         try {
             // 如果是vue项目，只需要移动dist目录即可
@@ -218,7 +225,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         // 匿名线程异步执行截图，更新app操作。因为截图比较耗时
         Thread.startVirtualThread(() -> {
             try {
-                String imagePath = WebScreenshotUtils.saveWebPageScreenshot("http://localhost/"+deployKey);
+                String imagePath = WebScreenshotUtils.saveWebPageScreenshot(buildDeployUrl(deployKey));
                 App updateApp = new App();
                 updateApp.setId(appId);
                 updateApp.setDeployKey(deployKey);
@@ -233,7 +240,11 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
                 log.error("异步更新 APP 信息失败, appId={}", appId, e);
             }
         });
-        return AppConstant.CODE_DEPLOY_HOST + "/" + deployKey + "/";
+        return buildDeployUrl(deployKey);
+    }
+
+    private String buildDeployUrl(String deployKey) {
+        return codeDeployHost.replaceAll("/+$", "") + "/" + deployKey + "/";
     }
 
     @Override

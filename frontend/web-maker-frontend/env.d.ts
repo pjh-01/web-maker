@@ -2,6 +2,18 @@
 
 export {}
 
+interface ImportMetaEnv {
+  readonly VITE_ENV_PROFILE?: 'local' | 'prod'
+  readonly VITE_LOCAL_API_BASE_URL?: string
+  readonly VITE_PROD_API_BASE_URL?: string
+  readonly VITE_LOCAL_DEPLOY_SITE_ORIGIN?: string
+  readonly VITE_PROD_DEPLOY_SITE_ORIGIN?: string
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv
+}
+
 declare module 'vue-router' {
   interface RouteMeta {
     requiresAuth?: boolean
