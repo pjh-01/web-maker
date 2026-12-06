@@ -36,8 +36,7 @@
 
 ![烟台红富士案例的品牌与产地介绍区块](./image/主案例-3.png)
 
-<details>
-<summary>查看更多案例与工作台截图</summary>
+### 更多案例与工作台截图
 
 #### 上海大学校园介绍
 
@@ -69,8 +68,6 @@
   <img src="./image/登录.png" alt="登录界面" width="64%">
   <img src="./image/功能展示-AI进行生成，工具调用.png" alt="生成时展示工具调用与代码片段" width="28%">
 </p>
-
-</details>
 
 ## AI 与后端核心设计
 
