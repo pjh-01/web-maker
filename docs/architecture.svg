@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="676" viewBox="0 0 1000 676" role="img" aria-labelledby="title desc">
+  <title id="title">Web-Maker 系统架构</title>
+  <desc id="desc">工作台、应用后端、Agent 生成内核、状态与数据以及工程交付的分区图。</desc>
+  <rect width="1000" height="676" rx="20" fill="#f8fafc"/>
+  <g font-family="Noto Sans SC, Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="22" y="37" fill="#122638" font-size="26" font-weight="700">Web-Maker 系统架构</text>
+    <text x="978" y="36" fill="#475569" font-size="17" text-anchor="end">需求输入 · Agent 执行 · 网页交付</text>
+    <rect x="18" y="56" width="464" height="172" rx="16" fill="#eaf5fb" stroke="#8fc5e1" />
+    <text x="38" y="90" fill="#075985" font-size="23" font-weight="700" text-anchor="start">01  Vue 工作台</text>
+    <rect x="38" y="106" width="206" height="108" rx="10" fill="#ffffff" stroke="#8fc5e1" />
+    <text x="52" y="131" fill="#075985" font-size="17" font-weight="700" text-anchor="start">页面交互</text>
+    <rect x="50" y="141" width="182" height="29" rx="6" fill="#eaf5fb" stroke="none" />
+    <text x="141" y="161" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">需求对话 · 图片上传</text>
+    <rect x="50" y="176" width="182" height="29" rx="6" fill="#eaf5fb" stroke="none" />
+    <text x="141" y="196" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">网页预览 · 元素点选</text>
+    <rect x="256" y="106" width="206" height="108" rx="10" fill="#ffffff" stroke="#8fc5e1" />
+    <text x="270" y="131" fill="#075985" font-size="17" font-weight="700" text-anchor="start">前端工程</text>
+    <rect x="268" y="141" width="182" height="29" rx="6" fill="#eaf5fb" stroke="none" />
+    <text x="359" y="161" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">Vue 3 · TypeScript</text>
+    <rect x="268" y="176" width="182" height="29" rx="6" fill="#eaf5fb" stroke="none" />
+    <text x="359" y="196" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">Vite · Ant Design</text>
+    <rect x="518" y="56" width="464" height="172" rx="16" fill="#fff5e5" stroke="#e8bf7e" />
+    <text x="538" y="90" fill="#92400e" font-size="23" font-weight="700" text-anchor="start">02  应用后端</text>
+    <rect x="538" y="106" width="206" height="108" rx="10" fill="#ffffff" stroke="#e8bf7e" />
+    <text x="552" y="131" fill="#92400e" font-size="17" font-weight="700" text-anchor="start">请求与流式响应</text>
+    <rect x="550" y="141" width="182" height="29" rx="6" fill="#fff5e5" stroke="none" />
+    <text x="641" y="161" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">Spring MVC 接口</text>
+    <rect x="550" y="176" width="182" height="29" rx="6" fill="#fff5e5" stroke="none" />
+    <text x="641" y="196" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">Reactor · SSE</text>
+    <rect x="756" y="106" width="206" height="108" rx="10" fill="#ffffff" stroke="#e8bf7e" />
+    <text x="770" y="131" fill="#92400e" font-size="17" font-weight="700" text-anchor="start">访问控制</text>
+    <rect x="768" y="141" width="182" height="29" rx="6" fill="#fff5e5" stroke="none" />
+    <text x="859" y="161" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">Session · 应用所有者</text>
+    <rect x="768" y="176" width="182" height="29" rx="6" fill="#fff5e5" stroke="none" />
+    <text x="859" y="196" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">AOP · Redisson 限流</text>
+    <rect x="18" y="256" width="964" height="220" rx="16" fill="#e7f6ef" stroke="#8bc6b3" />
+    <text x="38" y="290" fill="#12634e" font-size="23" font-weight="700" text-anchor="start">03  AI 生成内核</text>
+    <rect x="38" y="306" width="300" height="156" rx="10" fill="#ffffff" stroke="#8bc6b3" />
+    <text x="52" y="331" fill="#12634e" font-size="17" font-weight="700" text-anchor="start">服务装配</text>
+    <rect x="50" y="341" width="276" height="29" rx="6" fill="#e7f6ef" stroke="none" />
+    <text x="188" y="361" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">生成门面 · 模式分派</text>
+    <rect x="50" y="376" width="276" height="29" rx="6" fill="#e7f6ef" stroke="none" />
+    <text x="188" y="396" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">AI Service 工厂 · 动态代理</text>
+    <rect x="50" y="411" width="276" height="29" rx="6" fill="#e7f6ef" stroke="none" />
+    <text x="188" y="431" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">LangChain4j · DeepSeek</text>
+    <rect x="350" y="306" width="300" height="156" rx="10" fill="#ffffff" stroke="#8bc6b3" />
+    <text x="364" y="331" fill="#12634e" font-size="17" font-weight="700" text-anchor="start">上下文与状态</text>
+    <rect x="362" y="341" width="276" height="29" rx="6" fill="#e7f6ef" stroke="none" />
+    <text x="500" y="361" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">系统提示词 · 输入护轨</text>
+    <rect x="362" y="376" width="276" height="29" rx="6" fill="#e7f6ef" stroke="none" />
+    <text x="500" y="396" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">选区定位 · 素材元数据</text>
+    <rect x="362" y="411" width="276" height="29" rx="6" fill="#e7f6ef" stroke="none" />
+    <text x="500" y="431" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">Redis 记忆 · Caffeine 实例</text>
+    <rect x="662" y="306" width="300" height="156" rx="10" fill="#ffffff" stroke="#8bc6b3" />
+    <text x="676" y="331" fill="#12634e" font-size="17" font-weight="700" text-anchor="start">生成与执行策略</text>
+    <rect x="674" y="341" width="276" height="29" rx="6" fill="#e7f6ef" stroke="none" />
+    <text x="812" y="361" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">HTML / 多文件解析保存</text>
+    <rect x="674" y="376" width="276" height="29" rx="6" fill="#e7f6ef" stroke="none" />
+    <text x="812" y="396" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">Vue 工具调用 · 结果回传</text>
+    <rect x="674" y="411" width="276" height="29" rx="6" fill="#e7f6ef" stroke="none" />
+    <text x="812" y="431" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">BaseTool · 展示模板方法</text>
+    <rect x="18" y="504" width="464" height="154" rx="16" fill="#eef2f9" stroke="#a8b8d4" />
+    <text x="38" y="538" fill="#354b71" font-size="23" font-weight="700" text-anchor="start">04  状态与观测</text>
+    <rect x="38" y="554" width="206" height="90" rx="10" fill="#ffffff" stroke="#a8b8d4" />
+    <text x="52" y="579" fill="#354b71" font-size="17" font-weight="700" text-anchor="start">MyBatis-Flex 数据访问</text>
+    <rect x="50" y="589" width="182" height="29" rx="6" fill="#eef2f9" stroke="none" />
+    <text x="141" y="609" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">MySQL · 对话与素材</text>
+    <rect x="256" y="554" width="206" height="90" rx="10" fill="#ffffff" stroke="#a8b8d4" />
+    <text x="270" y="579" fill="#354b71" font-size="17" font-weight="700" text-anchor="start">Micrometer 采集</text>
+    <rect x="268" y="589" width="182" height="29" rx="6" fill="#eef2f9" stroke="none" />
+    <text x="359" y="609" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">Prometheus 指标</text>
+    <rect x="518" y="504" width="464" height="154" rx="16" fill="#fff0e9" stroke="#e0ad9a" />
+    <text x="538" y="538" fill="#9a4326" font-size="23" font-weight="700" text-anchor="start">05  工程交付</text>
+    <rect x="538" y="554" width="206" height="90" rx="10" fill="#ffffff" stroke="#e0ad9a" />
+    <text x="552" y="579" fill="#9a4326" font-size="17" font-weight="700" text-anchor="start">构建与预览</text>
+    <rect x="550" y="589" width="182" height="29" rx="6" fill="#fff0e9" stroke="none" />
+    <text x="641" y="609" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">npm build · dist</text>
+    <rect x="756" y="554" width="206" height="90" rx="10" fill="#ffffff" stroke="#e0ad9a" />
+    <text x="770" y="579" fill="#9a4326" font-size="17" font-weight="700" text-anchor="start">部署 · 源码下载</text>
+    <rect x="768" y="589" width="182" height="29" rx="6" fill="#fff0e9" stroke="none" />
+    <text x="859" y="609" fill="#172b3b" font-size="17" font-weight="600" text-anchor="middle">Selenium 封面</text>
+  </g>
+  <g stroke="#526777" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M490 140h20m-15-5-5 5 5 5m10-10 5 5-5 5"/>
+    <path d="M750 234v16m-5-5 5 5 5-5"/>
+    <path d="M750 482v16m-5-5 5 5 5-5"/>
+  </g>
+</svg>
